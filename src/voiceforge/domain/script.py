@@ -81,6 +81,7 @@ def parse_dialogue(
                     emotion=_emotion(raw.get("emotion")),
                     speed=float(raw.get("speed", 1.0)),
                     pause_after_ms=int(raw.get("pause_after_ms", 350)),
+                    tempo=None if raw.get("tempo") is None else float(raw["tempo"]),
                 )
             )
         except ValidationError as exc:

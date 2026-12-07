@@ -68,6 +68,19 @@ uv run voice-forge down
 (default −14) on its own and **measured** afterwards, so the report shows what
 the file actually is. Without the flag the script is still one file.
 
+**Pace.** The model speaks at about 190 words per minute whatever it is asked, and
+`speed` (a sentence in its prompt) barely moves it. `tempo` is the control that
+works: the rendered line is time-stretched afterwards, pitch kept. `--tempo 0.72`
+on `render` slows every line (about 190 to 140 words per minute), and a line can
+carry its own `tempo: 0.8`. The silences you wrote (`pause_after_ms`) are never
+stretched. Range 0.5 to 1.5, default 1.0 (nothing is stretched). It needs ffmpeg,
+with `rubberband` when it has it.
+
+The model also answers to **punctuation**: each comma or full stop in the text is a
+pause of roughly 0.2 to 0.4 s, so punctuating at every breath group slows and
+shapes the read; a text with no punctuation runs about 10% faster, and a new line
+adds no pause.
+
 A line carries `text:` to be synthesised, or `source:` to be **acted**: the
 recording is converted to the line's voice and keeps its own performance
 (`emotion`/`speed` are ignored there). One script can mix both:

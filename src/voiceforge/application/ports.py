@@ -74,6 +74,15 @@ class AudioAssembler(Protocol):
         ...
 
 
+class TimeStretcher(Protocol):
+    """Change the speaking rate of a rendered line, keeping its pitch."""
+
+    def stretch(self, source: Path, out_path: Path, tempo: float) -> float:
+        """Write ``source`` at ``tempo`` times its rate (``0.8`` is slower) to
+        ``out_path`` and return the new duration in seconds."""
+        ...
+
+
 class VoiceTransformer(Protocol):
     """Derive a new voice from an existing reference, without touching it."""
 

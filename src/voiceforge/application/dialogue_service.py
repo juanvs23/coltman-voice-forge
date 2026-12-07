@@ -14,6 +14,7 @@ from .ports import (
     CatalogRepository,
     SpeechSynthesizer,
     TimbreTransformer,
+    TimeStretcher,
 )
 
 
@@ -26,6 +27,7 @@ class DialogueService:
         workdir: Path,
         *,
         timbre: TimbreTransformer | None = None,
+        stretcher: TimeStretcher | None = None,
     ) -> None:
         self._catalog = catalog
         self._synth = synthesizer
@@ -34,6 +36,9 @@ class DialogueService:
         # Optional so a deployment without the conversion model still renders
         # synthetic scripts; an acted line without it is a clear error.
         self._timbre = timbre
+        # Optional for the same reason: a line asking for a tempo without it is
+        # a clear error, and a script that never asks needs nothing.
+        self._stretcher = stretcher
 
     def render(
         self,
@@ -41,8 +46,12 @@ class DialogueService:
         out_path: Path,
         *,
         target_lufs: float | None = -14.0,
+        tempo: float = 1.0,
     ) -> RenderResult:
         """Render every line and join them into one file.
+
+        ``tempo`` is the speaking rate of every synthesised line that does not
+        set its own: the rendered audio is time-stretched, pitch kept.
 
         A line with ``text`` is synthesised with its ``emotion`` and ``speed``.
         A line with ``source`` is **acted**: the take is converted to the line's
@@ -64,6 +73,17 @@ class DialogueService:
                     f"line references an unknown voice: {slug}"
                 ) from exc
 
+        if not 0.5 <= tempo <= 1.5:
+            raise ValidationError("tempo must be within 0.5..1.5")
+        wanted = {
+            index: (tempo if line.tempo is None else line.tempo)
+            for index, line in enumerate(dialogue.lines)
+            if line.source is None
+        }
+        if any(abs(value - 1.0) > 1e-6 for value in wanted.values()) and self._stretcher is None:
+            raise ValidationError(
+                "a tempo other than 1.0 was asked for but no time-stretcher is configured"
+            )
         acted = [line for line in dialogue.lines if line.source is not None]
         if acted and self._timbre is None:
             raise ValidationError(
@@ -101,6 +121,11 @@ class DialogueService:
                         speed=line.speed,
                         out_path=line_path,
                     )
+                    if abs(wanted[index] - 1.0) > 1e-6:
+                        assert self._stretcher is not None  # guarded above
+                        stretched = tmp_dir / f"line-{index:04d}.tempo.wav"
+                        duration = self._stretcher.stretch(line_path, stretched, wanted[index])
+                        line_path = stretched
                 if not line_path.exists() or duration <= 0:
                     raise RenderFailed(
                         f"line {index} produced no audio for voice {line.voice}"
@@ -138,6 +163,7 @@ class DialogueService:
         stem: str,
         *,
         target_lufs: float | None = -14.0,
+        tempo: float = 1.0,
     ) -> list[ChapterResult]:
         """Render each chapter to ``<stem>-01.wav``, ``-02.wav``… and measure it.
 
@@ -156,7 +182,9 @@ class DialogueService:
         results: list[ChapterResult] = []
         for index, chapter in enumerate(chapters, start=1):
             out_path = out_dir / f"{stem}-{index:02d}.wav"
-            rendered = self.render(chapter.dialogue, out_path, target_lufs=target_lufs)
+            rendered = self.render(
+                chapter.dialogue, out_path, target_lufs=target_lufs, tempo=tempo
+            )
             lufs = None if target_lufs is None else self._assembler.measure_lufs(out_path)
             results.append(
                 ChapterResult(

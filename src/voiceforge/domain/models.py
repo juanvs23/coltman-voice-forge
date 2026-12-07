@@ -157,6 +157,12 @@ class Line:
     ``emotion`` and ``speed`` direct synthesis only. On an acted line they are
     ignored, because the interpretation already lives in the take; the take is
     converted, never re-read. ``pause_after_ms`` applies to both.
+
+    ``tempo`` is the one control that really changes the speaking rate: the
+    rendered line is time-stretched afterwards, keeping its pitch (``0.8`` is a
+    quarter slower). ``speed`` only asks the model for "slow" or "fast" in words
+    and the model barely follows it. ``None`` means "use the render's default
+    tempo". It applies to synthesised lines only, like ``emotion`` and ``speed``.
     """
 
     voice: str
@@ -165,6 +171,7 @@ class Line:
     speed: float = 1.0
     pause_after_ms: int = 350
     source: str | None = None
+    tempo: float | None = None
 
     def __post_init__(self) -> None:
         has_text = bool(self.text and self.text.strip())
@@ -177,6 +184,8 @@ class Line:
             raise ValidationError("speed must be within 0.5..2.0")
         if not 0 <= self.pause_after_ms <= 10_000:
             raise ValidationError("pause_after_ms must be within 0..10000")
+        if self.tempo is not None and not 0.5 <= self.tempo <= 1.5:
+            raise ValidationError("tempo must be within 0.5..1.5")
 
 
 @dataclass(frozen=True)

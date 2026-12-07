@@ -313,7 +313,7 @@ def _cmd_render(container, args) -> int:
         results = _queued(
             container,
             lambda: container.dialogue.render_chapters(
-                chapters, out.parent, out.stem, target_lufs=target_lufs
+                chapters, out.parent, out.stem, target_lufs=target_lufs, tempo=args.tempo
             ),
             fallback="the render job failed",
             kind="render",
@@ -335,6 +335,7 @@ def _cmd_render(container, args) -> int:
             dialogue,
             out,
             target_lufs=target_lufs,
+            tempo=args.tempo,
         ),
     )
     finished = container.queue.wait(job.id)
@@ -474,6 +475,10 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("--out", required=True)
     render.add_argument("--lufs", type=float, default=-14.0)
     render.add_argument("--no-master", action="store_true")
+    render.add_argument("--tempo", type=float, default=1.0,
+                        help="speaking rate of every line that sets no tempo of its own: the "
+                             "rendered audio is time-stretched, pitch kept (0.8 is a quarter "
+                             "slower; 0.5..1.5). The model's own 'speed' barely moves it")
     render.add_argument("--chapter", action="store_true",
                         help="split on '## chapter:' markers and write one wav per chapter")
     render.set_defaults(func=_cmd_render)

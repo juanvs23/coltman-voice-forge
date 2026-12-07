@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.20.0] - 2026-12-07
+
+### Added
+- **`tempo`: a speaking-rate control that works.** The model speaks at about
+  190 words per minute whatever it is asked: measured on the same paragraph,
+  `speed` 0.85 changed nothing and 1.15 was slower, and instructions such as
+  "narra muy despacio" moved it +0 to +4%. `tempo` time-stretches the rendered
+  line afterwards, pitch kept (`rubberband` with formant preserved when ffmpeg has
+  it, `atempo` otherwise). `render --tempo 0.72` sets it for every line that has
+  none (190 to 140 wpm on a 14-line chapter), a line can carry `tempo: 0.8`, the
+  written silences are never stretched, range 0.5..1.5, default 1.0 changes
+  nothing. A new port (`TimeStretcher`) and adapter (`FfmpegTimeStretcher`);
+  `speed` and every existing behaviour are untouched (301 existing tests pass,
+  7 new ones).
+
+### Documented
+- The model answers to punctuation: a comma or full stop is a pause of about
+  0.2 to 0.4 s, a text with no punctuation runs about 10% faster, a new line adds
+  no pause.
+
 ## [0.19.2] - 2026-11-23
 
 ### Changed

@@ -11,6 +11,7 @@ from .adapters.secondary.audiocpp_timbre import AudiocppTimbre
 from .adapters.secondary.engine_http import HttpEngine
 from .adapters.secondary.engine_process import EngineSupervisor
 from .adapters.secondary.ffmpeg_assembler import FfmpegAssembler
+from .adapters.secondary.ffmpeg_stretcher import FfmpegTimeStretcher
 from .adapters.secondary.ffmpeg_transformer import FfmpegTransformer
 from .adapters.secondary.fs_catalog import FileCatalog
 from .adapters.secondary.fs_job_state import FileJobState
@@ -115,6 +116,7 @@ def build(settings: Settings | None = None) -> Container:
             FfmpegAssembler(),
             settings.work_dir,
             timbre=timbre,
+            stretcher=FfmpegTimeStretcher(),
         ),
         engine=engine,
         queue=work_queue,
