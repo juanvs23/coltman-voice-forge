@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from .adapters.secondary.audiocpp_cli import AudiocppCli, AudiocppControl
-from .adapters.secondary.audiocpp_server import AudiocppServer, AudiocppServerControl
+from .adapters.secondary.audiocpp_server import (
+    CHATTERBOX_MODEL_ID,
+    SPEECH_MODEL_ID,
+    AudiocppChatterboxServer,
+    AudiocppServer,
+    AudiocppServerControl,
+)
 from .adapters.secondary.audiocpp_timbre import AudiocppTimbre
 from .adapters.secondary.engine_http import HttpEngine
 from .adapters.secondary.engine_process import EngineSupervisor
@@ -18,7 +24,9 @@ from .adapters.secondary.fs_catalog import FileCatalog
 from .adapters.secondary.fs_job_state import FileJobState
 from .adapters.secondary.runtime_builder import RuntimeBuilder
 from .application.catalog_service import CatalogService
+from .adapters.secondary.whisper_cli import WhisperCliTranscriber
 from .application.dialogue_service import DialogueService
+from .application.verify_service import VerifyService
 from .application.derive_service import DeriveService
 from .application.preview_service import PreviewService
 from .application.queue import SerialQueue
@@ -39,6 +47,7 @@ class Container:
     runtime: RuntimeBuilder
     preview: PreviewService
     derive: DeriveService
+    lines_verify: VerifyService = field(default_factory=lambda: VerifyService(None))
 
 
 def _runtime_env(settings: Settings) -> dict:
@@ -70,9 +79,13 @@ def build(settings: Settings | None = None) -> Container:
 
     if settings.adapter == "audiocpp" and settings.transport == "server":
         # Resident model: one load, many lines.
-        designer = synthesizer = AudiocppServer(
-            f"http://127.0.0.1:{settings.audiocpp_port}",
-        )
+        url = f"http://127.0.0.1:{settings.audiocpp_port}"
+        chatterbox = settings.narrator_engine == "chatterbox"
+        if chatterbox and not settings.chatterbox_model_path.is_file():
+            raise ValueError(f"speech engine is chatterbox but its model is missing: {settings.chatterbox_model_path}")
+        # Narration may be Chatterbox; the voice is still designed by Ming, so one object
+        # carries both ports and only `synthesize` changes.
+        designer = synthesizer = (AudiocppChatterboxServer if chatterbox else AudiocppServer)(url)
         engine = AudiocppServerControl(
             settings.server_bin,
             settings.model_path,
@@ -83,6 +96,9 @@ def build(settings: Settings | None = None) -> Container:
             pid_path=settings.out_dir / "server.pid",
             env=_runtime_env(settings),
             busy=lambda: bool(work_queue.snapshot()["busy"]),
+            chatterbox_model=settings.chatterbox_model_path if chatterbox else None,
+            speech_model_id=CHATTERBOX_MODEL_ID if chatterbox else SPEECH_MODEL_ID,
+            warm_reference=lambda: next((v.ref_audio for v in repository.list()), None),
         )
     elif settings.adapter == "audiocpp":
         # GGUF runtime, one process per call: no Python model stack.
@@ -130,6 +146,11 @@ def build(settings: Settings | None = None) -> Container:
             FfmpegTransformer(),
             _now,
             timbre=timbre,
+        ),
+        lines_verify=VerifyService(
+            WhisperCliTranscriber(settings.whisper_bin, settings.whisper_model)
+            if settings.whisper_bin and settings.whisper_model
+            else None
         ),
         runtime=RuntimeBuilder(
             dist_dir=settings.dist_dir,

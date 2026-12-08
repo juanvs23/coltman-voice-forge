@@ -3,6 +3,29 @@
 ## [Unreleased]
 
 ### Added
+- **Chatterbox as the narrating engine.** `AudiocppChatterboxServer` performs the narration
+  through the resident `audio.cpp` server (family `chatterbox`, MIT, 24 kHz native, cloning the
+  catalog voice's reference); Ming still designs voices. `VOICEFORGE_SPEECH_ENGINE` is `auto`
+  (Chatterbox when `VOICEFORGE_CHATTERBOX_MODEL` exists), `chatterbox` or `ming`. The eight
+  emotion axes fold into its one control (`exaggeration`, lively raises, quiet lowers; a heuristic
+  no ear has judged yet); the free-text hint and `speed` are ignored. `warm` borrows a catalog
+  reference, because Chatterbox cannot speak without one. Chosen by the operator's ear on
+  2026-12-08 (clean with a 118 s human recording as the reference; Ming boxy, Zonos3 rain-like
+  noise and clipped word endings). Measured on 14 real lines through the server: 60 s, half of
+  what one process per line takes.
+- **`voice-forge verify-lines <manifest>`**: transcribes every fragment with whisper.cpp and
+  compares it with the text that was sent (share of the words heard, and of the last five, which
+  is where a cut line shows). Writes `coverage` and `tail` into the manifest; exit code 3 if a
+  line falls below `--min` (0.85) or `--min-tail` (0.6). Needs `VOICEFORGE_WHISPER_BIN` and
+  `VOICEFORGE_WHISPER_MODEL`. It reports and never re-renders. On its first real run it found
+  that the language was not reaching the engine.
+
+### Fixed
+- **The language of a Chatterbox request goes in the body, not in `options`.** The server reads
+  `language` from the top level of `/v1/audio/speech`; inside `options` it was ignored and
+  Chatterbox spoke Spanish with an English accent ("digerón" for "dijeron"), 10 of 14 lines
+  passing the check instead of 14. Ming reads it from `options` and is unchanged.
+
 - **`render --fragments`: one wav per line, nothing joined.** `--out` is a folder; it
   receives `line-0000.wav`... and a `manifest.json` (per line: voice, text, file, real
   duration read from the wav, `pause_after_ms`). The silence between lines is then the

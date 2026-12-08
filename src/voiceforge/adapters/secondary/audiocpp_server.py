@@ -44,21 +44,49 @@ from .pid_signal import (
 
 DESIGN_MODEL_ID = "ming-vdes"
 SPEECH_MODEL_ID = "ming-tts"
+CHATTERBOX_MODEL_ID = "chatterbox"
 
 
-def server_config(model: Path, design_id: str = DESIGN_MODEL_ID, speech_id: str = SPEECH_MODEL_ID) -> dict:
-    """Two entries over the same GGUF: one designs, one performs."""
+def server_config(
+    model: Path,
+    design_id: str = DESIGN_MODEL_ID,
+    speech_id: str = SPEECH_MODEL_ID,
+    *,
+    chatterbox: Path | None = None,
+) -> dict:
+    """Two entries over the Ming GGUF (one designs, one performs), plus Chatterbox if given."""
     entry = {"family": "ming3_tts", "mode": "offline", "path": str(model)}
-    return {
-        "models": [
-            {"id": speech_id, "task": "tts", **entry},
-            {"id": design_id, "task": "vdes", **entry},
-        ]
-    }
+    models = [
+        {"id": speech_id, "task": "tts", **entry},
+        {"id": design_id, "task": "vdes", **entry},
+    ]
+    if chatterbox is not None:
+        models.append(
+            {"id": CHATTERBOX_MODEL_ID, "task": "tts", "family": "chatterbox",
+             "mode": "offline", "path": str(chatterbox)}
+        )
+    return {"models": models}
+
+
+# Chatterbox has one expressive control, `exaggeration` (0.5 is its neutral). The
+# eight axes are folded into it by arousal: the lively ones raise it, the quiet ones
+# lower it. A heuristic recorded as such: no ear has judged the result yet.
+_LIVELY = ("happy", "angry", "afraid", "surprised", "disgusted")
+_QUIET = ("sad", "melancholic", "calm")
+
+
+def exaggeration_for(emotion: Emotion) -> float:
+    if not emotion.axes:
+        return 0.5
+    lively = max((v for a, v in emotion.axes.items() if a.value in _LIVELY), default=0.0)
+    quiet = max((v for a, v in emotion.axes.items() if a.value in _QUIET), default=0.0)
+    return round(min(1.0, max(0.25, 0.5 + 0.5 * (lively - quiet) * emotion.intensity)), 3)
 
 
 class AudiocppServer:
     """VoiceDesigner + SpeechSynthesizer over the resident server."""
+
+    speech_model_id = SPEECH_MODEL_ID
 
     def __init__(self, base_url: str = "http://127.0.0.1:8731", timeout_s: float = 900.0, client=None):
         self.base_url = base_url.rstrip("/")
@@ -123,7 +151,7 @@ class AudiocppServer:
             options["seed"] = seed
 
         audio = self._speech(
-            model=SPEECH_MODEL_ID,
+            model=self.speech_model_id,
             text=text,
             voice=str(voice.ref_audio),
             options=options,
@@ -134,8 +162,20 @@ class AudiocppServer:
         return _wav_duration(audio)
 
     # ── internals ───────────────────────────────────────────────────────
-    def _speech(self, *, model: str, text: str, options: Mapping[str, object], voice: str | None = None) -> bytes:
+    def _speech(
+        self,
+        *,
+        model: str,
+        text: str,
+        options: Mapping[str, object],
+        voice: str | None = None,
+        language: str | None = None,
+    ) -> bytes:
         payload: dict[str, object] = {"model": model, "input": text, "options": dict(options)}
+        if language:
+            # The server reads the language from the body, not from `options` (measured
+            # 2026-12-08: Chatterbox spoke Spanish text with an English accent without it).
+            payload["language"] = language
         if voice:
             # The server field is `voice_ref` (path string, or {type,path|data}).
             payload["voice_ref"] = voice
@@ -157,6 +197,46 @@ class AudiocppServer:
         if not response.content:
             raise EngineUnavailable("audio.cpp server returned an empty body")
         return response.content
+
+
+class AudiocppChatterboxServer(AudiocppServer):
+    """Narration through Chatterbox; voice design stays with Ming.
+
+    Chosen on 2026-12-08 by the operator's ear: with the operator's own 118 s
+    recording as the clone reference it sounded clean (no metallic sound, no dirt,
+    no boxy sound), where Ming sounded boxy and Zonos3 had rain-like noise and
+    clipped word endings. Output is 24 kHz native (accepted by the operator).
+
+    What it does not take: free-text style (`emotion.hint`, ignored as the port
+    allows) and `speed` (Chatterbox has no such control). Digits are misread, so the
+    caller must hand it words: channel-studio's `tools/spoken.py` does.
+    """
+
+    speech_model_id = CHATTERBOX_MODEL_ID
+
+    def synthesize(
+        self,
+        *,
+        text: str,
+        voice: Voice,
+        emotion: Emotion,
+        speed: float,
+        out_path: Path,
+    ) -> float:
+        options: dict[str, object] = {"exaggeration": exaggeration_for(emotion)}
+        seed = voice.recipe.get("seed")
+        options["seed"] = seed if isinstance(seed, int) else 1895
+        audio = self._speech(
+            model=self.speech_model_id,
+            text=text,
+            voice=str(voice.ref_audio),
+            options=options,
+            language=_lang(voice.language),
+        )
+        out_path = Path(out_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(audio)
+        return _wav_duration(audio)
 
 
 class AudiocppServerControl:
@@ -186,9 +266,15 @@ class AudiocppServerControl:
         boot_timeout_s: float = 180.0,
         env: Mapping[str, str] | None = None,
         busy: Callable[[], bool] = lambda: False,
+        chatterbox_model: Path | None = None,
+        speech_model_id: str = SPEECH_MODEL_ID,
+        warm_reference: Callable[[], Path | None] = lambda: None,
     ) -> None:
         self._binary = Path(binary)
         self._model = Path(model)
+        self._chatterbox = Path(chatterbox_model) if chatterbox_model else None
+        self._speech_id = speech_model_id
+        self._warm_reference = warm_reference
         self._backend = backend
         self._port = port
         self._config_path = Path(config_path)
@@ -207,7 +293,7 @@ class AudiocppServerControl:
 
         self._config_path.parent.mkdir(parents=True, exist_ok=True)
         self._config_path.write_text(
-            json.dumps(server_config(self._model), indent=2) + "\n", encoding="utf-8"
+            json.dumps(server_config(self._model, chatterbox=self._chatterbox), indent=2) + "\n", encoding="utf-8"
         )
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
         log = open(self._log_path, "ab")
@@ -243,13 +329,18 @@ class AudiocppServerControl:
         """Load the speech entry by doing the smallest possible synthesis."""
         if not self._healthy():
             raise EngineUnavailable("server is down; run `voice-forge up` first")
+        body: dict[str, object] = {"model": self._speech_id, "input": "Hola.", "options": {"language": "es"}}
+        if self._speech_id == CHATTERBOX_MODEL_ID:
+            # Chatterbox clones: it cannot speak without a reference, so the canary borrows one.
+            reference = self._warm_reference()
+            if reference is None:
+                return {"warmed": False, "reason": "no catalog voice to prepare the model with; "
+                        "it loads on the first line", "url": self._base_url}
+            body.update({"voice_ref": str(reference), "language": "es", "options": {}})
         started = time.monotonic()
         client = httpx.Client(timeout=600)
         try:
-            response = client.post(
-                f"{self._base_url}/v1/audio/speech",
-                json={"model": SPEECH_MODEL_ID, "input": "Hola.", "options": {"language": "es"}},
-            )
+            response = client.post(f"{self._base_url}/v1/audio/speech", json=body)
         finally:
             client.close()
         if response.status_code != 200:

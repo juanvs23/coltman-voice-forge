@@ -74,6 +74,26 @@ class Settings:
             )
         )
     )
+    chatterbox_model_path: Path = field(
+        default_factory=lambda: Path(
+            os.getenv(
+                "VOICEFORGE_CHATTERBOX_MODEL",
+                str(PROJECT_ROOT / "models" / "Chatterbox-GGUF" / "chatterbox-q8_0.gguf"),
+            )
+        )
+    )
+    # Which engine narrates: "ming", "chatterbox", or "auto" (Chatterbox when its model
+    # file is on disk, Ming otherwise). Voice design is always Ming.
+    speech_engine: str = field(default_factory=lambda: os.getenv("VOICEFORGE_SPEECH_ENGINE", "auto"))
+    # `verify` transcribes every fragment with whisper.cpp and compares it with its text.
+    whisper_bin: Path | None = field(
+        default_factory=lambda: Path(os.environ["VOICEFORGE_WHISPER_BIN"])
+        if os.getenv("VOICEFORGE_WHISPER_BIN") else None
+    )
+    whisper_model: Path | None = field(
+        default_factory=lambda: Path(os.environ["VOICEFORGE_WHISPER_MODEL"])
+        if os.getenv("VOICEFORGE_WHISPER_MODEL") else None
+    )
     timbre_model_path: Path = field(
         default_factory=lambda: Path(
             os.getenv(
@@ -115,4 +135,15 @@ class Settings:
             server_bin=self.server_bin.expanduser().resolve(),
             model_path=self.model_path.expanduser().resolve(),
             timbre_model_path=self.timbre_model_path.expanduser().resolve(),
+            chatterbox_model_path=self.chatterbox_model_path.expanduser().resolve(),
+            speech_engine=self.speech_engine,
+            whisper_bin=self.whisper_bin.expanduser().resolve() if self.whisper_bin else None,
+            whisper_model=self.whisper_model.expanduser().resolve() if self.whisper_model else None,
         )
+
+    @property
+    def narrator_engine(self) -> str:
+        """The engine that actually narrates: an explicit choice, or Chatterbox when present."""
+        if self.speech_engine in ("ming", "chatterbox"):
+            return self.speech_engine
+        return "chatterbox" if self.chatterbox_model_path.is_file() else "ming"

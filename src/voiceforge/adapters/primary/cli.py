@@ -318,6 +318,18 @@ def _cmd_join(container, args) -> int:
     return 0
 
 
+def _cmd_verify_lines(container, args) -> int:
+    checks = container.lines_verify.verify(
+        Path(args.manifest), min_coverage=args.min, min_tail=args.min_tail, language=args.language
+    )
+    bad = [c for c in checks if not c.ok]
+    for c in checks:
+        mark = "ok " if c.ok else "CUT"
+        print(f"{c.index:3d} {mark} {c.coverage:4.0%} of the words, {c.tail:4.0%} of the last five")
+    print(f"{len(checks) - len(bad)} of {len(checks)} lines ok; coverage written into the manifest")
+    return 3 if bad else 0
+
+
 def _cmd_render(container, args) -> int:
     out = Path(args.out)
     target_lufs = None if args.no_master else args.lufs
@@ -530,6 +542,15 @@ def build_parser() -> argparse.ArgumentParser:
     join.add_argument("--lufs", type=float, default=-14.0)
     join.add_argument("--no-master", action="store_true")
     join.set_defaults(func=_cmd_join)
+
+    verify_lines = sub.add_parser(
+        "verify-lines", help="transcribe the fragments of a render --fragments and compare them with their text"
+    )
+    verify_lines.add_argument("manifest")
+    verify_lines.add_argument("--min", type=float, default=0.85, help="least share of the words heard (default 0.85)")
+    verify_lines.add_argument("--min-tail", type=float, default=0.6, help="least share of the last five words heard")
+    verify_lines.add_argument("--language", default="es")
+    verify_lines.set_defaults(func=_cmd_verify_lines)
 
     serve = sub.add_parser("serve", help="HTTP API + web UI")
     serve.add_argument("--host", default="127.0.0.1")

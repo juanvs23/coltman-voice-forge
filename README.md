@@ -164,8 +164,28 @@ curl -L -o models/tone-color-vc/tone-color-vc-f16.gguf \
   https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/Tone-Color-VC-GGUF/tone-color-vc-f16.gguf
 ```
 
-Override any of it with `VOICEFORGE_MODEL`, `VOICEFORGE_TIMBRE_MODEL`,
-`VOICEFORGE_RUNTIME_BIN` and `VOICEFORGE_SERVER_BIN`.
+**Narration engine.** Voices are still *designed* by Ming, but the narration can be
+performed by **Chatterbox** (MIT, 24 kHz native, clones the catalog voice's reference):
+
+```bash
+curl -L -o models/Chatterbox-GGUF/chatterbox-q8_0.gguf \
+  https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/Chatterbox-GGUF/chatterbox-q8_0.gguf
+```
+
+`VOICEFORGE_SPEECH_ENGINE` is `auto` (Chatterbox when that file exists, Ming otherwise),
+`chatterbox` or `ming`. Chatterbox has one expressive control, so the eight emotion axes
+are folded into its `exaggeration`; a free-text hint and `speed` are ignored. It misreads
+digits: hand it numbers as words. A longer, clean reference clones better (a 118 s one gave
+a pitch spread of 1.8 semitones between lines, a 3 s derived one 7.2).
+
+**Check that a line was said in full.** An engine can drop words without failing.
+`voice-forge verify-lines <manifest.json>` transcribes each fragment of a `render
+--fragments` with whisper.cpp and reports the share of the text heard (exit code 3 if a line
+falls below `--min`, default 0.85, or loses the end, `--min-tail`). It needs
+`VOICEFORGE_WHISPER_BIN` and `VOICEFORGE_WHISPER_MODEL`.
+
+Override any of it with `VOICEFORGE_MODEL`, `VOICEFORGE_CHATTERBOX_MODEL`,
+`VOICEFORGE_TIMBRE_MODEL`, `VOICEFORGE_RUNTIME_BIN` and `VOICEFORGE_SERVER_BIN`.
 
 Every `voice.json` records the model, the task and the recipe (seed, instruct)
 that produced the reference clip, so a voice's provenance never depends on

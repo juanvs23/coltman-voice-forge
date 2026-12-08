@@ -76,6 +76,12 @@ class AudioAssembler(Protocol):
         ...
 
 
+class Transcriber(Protocol):
+    """What an audio file says, as text: the instrument that checks an engine."""
+
+    def transcribe(self, audio: Path, language: str = "es") -> str: ...
+
+
 class SilenceTrimmer(Protocol):
     """Cut the silence off both ends of a rendered line."""
 

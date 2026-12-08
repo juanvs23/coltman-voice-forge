@@ -18,6 +18,7 @@ command and adds CI.
 | Create a voice from a prompt | ✅ `vdes`, catalog, recipe |
 | Clone a voice from any clip | ✅ zero-shot, human clip verified |
 | Narrate with graded emotion | ✅ freeform instruction from the eight axes |
+| Narration engine | ✅ Chatterbox through the resident server (`VOICEFORGE_SPEECH_ENGINE`), Ming for design · `verify-lines` checks every fragment against its text |
 | Long-form delivery | ✅ chapters (`render --chapter`) with measured loudness · acted lines (`source:`) mixed with synthesised ones · `render --fragments [--trim]`: one wav per line plus `manifest.json`, and `join` to put them together with exact silences |
 | Modify a voice into a new one | ✅ `derive` by pitch/formants (no model) or by timbre (`vc`, 22.05 kHz) |
 | Speed | ✅ 2.5 s of model work for a two-line render (CUDA, resident server, warm); 6.4 s end to end including CLI startup and assembly (2026-11-23) · timbre conversion 1.0 s for a 10.17 s clip · 3.2 s for a mixed two-line render (one acted, 10.2 s take) |
