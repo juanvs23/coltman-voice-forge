@@ -59,7 +59,7 @@ class DialogueService:
         dialogue: Dialogue,
         out_path: Path,
         *,
-        target_lufs: float | None = -14.0,
+        target_lufs: float | None = -18.0,
         tempo: float = 1.0,
     ) -> RenderResult:
         """Render every line and join them into one file.
@@ -239,7 +239,7 @@ class DialogueService:
         manifest: Path,
         out_path: Path,
         *,
-        target_lufs: float | None = -14.0,
+        target_lufs: float | None = -18.0,
         gap_ms: int | None = None,
         out_rate: int | None = None,
     ) -> RenderResult:
@@ -293,7 +293,7 @@ class DialogueService:
         out_dir: Path,
         stem: str,
         *,
-        target_lufs: float | None = -14.0,
+        target_lufs: float | None = -18.0,
         tempo: float = 1.0,
     ) -> list[ChapterResult]:
         """Render each chapter to ``<stem>-01.wav``, ``-02.wav``… and measure it.

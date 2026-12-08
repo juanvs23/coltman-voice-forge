@@ -136,3 +136,84 @@ def test_out_rate_resamples_the_joined_file_and_a_mastered_one_defaults_to_48k(t
     mastered = tmp_path / "m.wav"
     FfmpegAssembler().assemble([(a, 0)], mastered, target_lufs=-14.0)
     assert _rate_of(mastered) == 48_000
+
+
+# ── the master: a constant gain and a true-peak limiter, never a dynamic normaliser ──
+import math
+import struct
+import wave
+
+
+def _wav(path: Path, samples, rate: int = 48_000) -> Path:
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(rate)
+        handle.writeframes(b"".join(struct.pack("<h", max(-32768, min(32767, int(v)))) for v in samples))
+    return path
+
+
+def _read(path: Path):
+    with wave.open(str(path), "rb") as handle:
+        raw = handle.readframes(handle.getnframes())
+    return struct.unpack(f"<{len(raw) // 2}h", raw)
+
+
+def _rms_db(samples) -> float:
+    return 20 * math.log10(math.sqrt(sum(v * v for v in samples) / len(samples)) / 32768 + 1e-12)
+
+
+def _speechlike(seconds_loud: float, seconds_quiet: float, rate: int = 48_000):
+    """Syllable-like phrases, the second 15 dB under the first: a loudness range above loudnorm's
+    11 LU target and inside its -20 LU gate, held for seconds, so its dynamic mode acts (measured:
+    2.9 dB more gain on the quiet phrase) and a constant gain does not."""
+    import random
+
+    rng = random.Random(1)
+
+    def phrase(seconds: float, amp: float):
+        out = []
+        for n in range(int(rate * seconds)):
+            t = n / rate
+            env = (0.5 + 0.5 * math.sin(2 * math.pi * 3.5 * t)) ** 2
+            out.append(32768 * amp * env * (math.sin(2 * math.pi * 180 * t)
+                                           + 0.4 * math.sin(2 * math.pi * 540 * t)
+                                           + 0.05 * rng.gauss(0, 1)))
+        return out
+
+    return phrase(seconds_loud, 0.25) + phrase(seconds_quiet, 0.045)
+
+
+def test_the_master_reaches_the_target_loudness_with_one_constant_gain(tmp_path):
+    src = _wav(tmp_path / "a.wav", _speechlike(5.0, 5.0))
+    out = tmp_path / "m.wav"
+    assembler = FfmpegAssembler()
+    assembler.assemble([(src, 0)], out, target_lufs=-18.0)
+
+    assert assembler.measure_lufs(out) == pytest.approx(-18.0, abs=0.7)
+    before, after = _read(src), _read(out)
+    n = len(before) // 2
+    gain_loud = _rms_db(after[2000: n - 2000]) - _rms_db(before[2000: n - 2000])
+    gain_quiet = _rms_db(after[n + 2000: -2000]) - _rms_db(before[n + 2000: -2000])
+    # A dynamic normaliser lifts the quiet half more than the loud one. A constant gain does not.
+    assert gain_loud == pytest.approx(gain_quiet, abs=0.4)
+
+
+def test_the_limiter_holds_the_true_peak_ceiling_when_the_voice_is_peaky(tmp_path):
+    # Quiet body with a few sharp peaks: reaching the target would push them past the ceiling.
+    samples = [200 * math.sin(2 * math.pi * 220 * n / 48_000) for n in range(48_000 * 4)]
+    for k in range(5):
+        samples[24_000 + k * 30_000 // 2] = 12_000
+    src = _wav(tmp_path / "p.wav", samples)
+    out = tmp_path / "m.wav"
+    FfmpegAssembler().assemble([(src, 0)], out, target_lufs=-14.0)
+
+    peak_db = 20 * math.log10(max(abs(v) for v in _read(out)) / 32768)
+    assert peak_db <= -1.3, "the peaks must stay under the -1.5 dBFS ceiling (sample peak)"
+
+
+def test_a_silent_piece_is_not_amplified_into_noise(tmp_path):
+    src = _wav(tmp_path / "s.wav", [0] * 48_000)
+    out = tmp_path / "m.wav"
+    FfmpegAssembler().assemble([(src, 0)], out, target_lufs=-18.0)
+    assert max(abs(v) for v in _read(out)) == 0

@@ -514,7 +514,9 @@ def build_parser() -> argparse.ArgumentParser:
     render = sub.add_parser("render", help="render a dialogue script to one wav (or, with --fragments, one wav per line)")
     render.add_argument("script")
     render.add_argument("--out", required=True)
-    render.add_argument("--lufs", type=float, default=-14.0)
+    render.add_argument("--lufs", type=float, default=-18.0,
+                        help="loudness target: one constant gain and a true-peak limiter, so a peaky "
+                             "voice ends quieter than the target instead of being compressed")
     render.add_argument("--no-master", action="store_true")
     render.add_argument("--tempo", type=float, default=1.0,
                         help="speaking rate of every line that sets no tempo of its own: the "
@@ -539,7 +541,7 @@ def build_parser() -> argparse.ArgumentParser:
     join.add_argument("--rate", type=int, default=48_000,
                       help="sample rate of the joined file, 44100..96000 (default 48000, the "
                            "video standard); resampling adds no content")
-    join.add_argument("--lufs", type=float, default=-14.0)
+    join.add_argument("--lufs", type=float, default=-18.0)
     join.add_argument("--no-master", action="store_true")
     join.set_defaults(func=_cmd_join)
 

@@ -1,17 +1,22 @@
 """ffmpeg adapter: join rendered lines and optionally master for delivery.
 
-YouTube normalises to about -14 LUFS; without mastering, an emotionally
-dynamic read either flattens or pumps once it is normalised upstream.
+The master is one constant gain plus a true-peak limiter (see `_master`). YouTube is
+reported (third-party sources, not its own page) to turn louder videos down and never to
+turn quiet ones up, so a quieter, cleaner file is not penalised; -14 LUFS would need the
+limiter to take 8 dB off the peaks of a peaky voice.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 from pathlib import Path
 from typing import Sequence
 
 from ...domain.errors import RenderFailed
+
+_CEILING_DBFS = -1.5  # true-peak ceiling of the mastered file
 
 
 class FfmpegAssembler:
@@ -71,21 +76,46 @@ class FfmpegAssembler:
             self._ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
             "-f", "concat", "-safe", "0", "-i", str(list_file),
         ]
-        filters: list[str] = []
-        rate = out_rate
-        if target_lufs is not None:
-            filters.append(f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11")
-            rate = rate or 48_000
-        if rate is not None:
-            filters.append(f"aresample={rate}:resampler=soxr")
-        if filters:
-            command += ["-af", ",".join(filters), "-ar", str(rate)]
-        command.append(str(out_path))
-        self._run(command, "could not assemble the dialogue")
+        if target_lufs is None:
+            if out_rate is not None:
+                command += ["-af", f"aresample={out_rate}:resampler=soxr", "-ar", str(out_rate)]
+            command.append(str(out_path))
+            self._run(command, "could not assemble the dialogue")
+        else:
+            # Joined in float first, so the measurement and the gain see the exact signal.
+            joined = workdir / "joined.f32.wav"
+            self._run(command + ["-c:a", "pcm_f32le", str(joined)], "could not assemble the dialogue")
+            self._master(joined, out_path, target_lufs, out_rate or 48_000)
 
         duration = self._duration(out_path)
         parts_dir_cleanup(workdir)
         return out_path, duration
+
+    def _master(self, source: Path, out_path: Path, target_lufs: float, rate: int) -> None:
+        """One constant gain to the target loudness, then a true-peak limiter.
+
+        Not ``loudnorm``: in its single-pass mode (the default, FFmpeg documents a dynamic
+        and a linear mode) it rides the gain with the signal and compresses. This voice
+        is quiet and peaky (-33 LUFS, 22 dB crest, measured 2026-12-08): reaching -15 LUFS
+        with it squashed 8 dB of peaks and the operator heard it as dirt. A constant gain
+        keeps the waveform; the limiter (4x oversampled, as FFmpeg recommends, to catch
+        inter-sample peaks) only acts on the peaks that would pass the ceiling, so the
+        result can be quieter than the target when the voice is peaky. Measured at -18
+        LUFS: the waveform differs from a pure gain by -20.4 dB, loudnorm by -17.7 dB.
+        """
+        measured = self.measure_lufs(source)
+        gain = 0.0 if measured is None else target_lufs - measured
+        ceiling = 10 ** (_CEILING_DBFS / 20)
+        chain = (
+            f"volume={gain:.3f}dB,aresample=192000:resampler=soxr,"
+            f"alimiter=limit={ceiling:.4f}:attack=5:release=80:level=disabled,"
+            f"aresample={rate}:resampler=soxr"
+        )
+        self._run(
+            [self._ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(source),
+             "-af", chain, "-ar", str(rate), "-c:a", "pcm_s16le", str(out_path)],
+            "could not master the dialogue",
+        )
 
     def measure_lufs(self, path: Path) -> float | None:
         """Integrated loudness (LUFS) from ``loudnorm``.
@@ -113,9 +143,11 @@ class FfmpegAssembler:
         if payload is None:
             return None
         try:
-            return float(payload["input_i"])
+            value = float(payload["input_i"])
         except (KeyError, TypeError, ValueError):
             return None
+        # Silence measures as "-inf": that is no reading, and a gain computed from it is infinite.
+        return value if math.isfinite(value) else None
 
     # ── internals ──────────────────────────────────────────────────────
     def _normalise(self, path: Path, rate: int, workdir: Path, index: int) -> Path:

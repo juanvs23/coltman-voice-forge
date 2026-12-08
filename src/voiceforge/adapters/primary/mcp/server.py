@@ -160,7 +160,8 @@ def build_server(client: VoiceForgeClient | None = None) -> MCPServer:
         **inside the output directory** and never inside `catalog/`: a render
         cannot overwrite a voice reference, so a path like
         `catalog/<slug>/ref.wav` is rejected before any job starts.
-        `master=True` normalizes loudness to -14 LUFS; pass False for raw
+        `master=True` brings loudness to -18 LUFS with one constant gain and a
+        true-peak limiter (no dynamic normaliser); pass False for raw
         segments. Returns `job`, `path`, `duration_s`, `lines` and `speakers`.
         This is the longest call available: it can block for up to an hour, so
         use it once the script is final and the voices are already chosen with

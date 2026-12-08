@@ -92,7 +92,7 @@ class DeriveRequest(BaseModel):
 class RenderRequest(BaseModel):
     script: str
     out: str | None = None
-    lufs: float = -14.0
+    lufs: float = -18.0
     master: bool = True
     chapter: bool = False
 

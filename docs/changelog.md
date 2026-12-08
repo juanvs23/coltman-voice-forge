@@ -20,6 +20,21 @@
   `VOICEFORGE_WHISPER_MODEL`. It reports and never re-renders. On its first real run it found
   that the language was not reaching the engine.
 
+### Changed
+- **The master is a constant gain and a true-peak limiter, not `loudnorm`.** The operator heard the
+  mastered file as dirty. Measured on Chatterbox with the operator's voice: the raw output is -33.4
+  LUFS with a 22 dB crest, so reaching -15.5 LUFS with `loudnorm` squashed 8 dB of peaks (crest 14 dB);
+  the signal-to-noise ratio at equal loudness was identical (the master adds no noise of its own, it
+  lifts the engine's by the gain). FFmpeg documents a dynamic and a linear mode for `loudnorm`; the
+  single-pass default rides the gain. The new master measures the integrated loudness, applies one
+  constant gain, and limits only the peaks over -1.5 dBTP (4x oversampled, as FFmpeg recommends), so a
+  peaky voice ends quieter than the target instead of being compressed. Compared at -18 LUFS on the same
+  audio, the waveform differs from a pure gain by -20.4 dB with this system, -17.7 dB with `loudnorm`
+  and -11.3 dB with `dynaudnorm`. The default target is now **-18 LUFS** (`--lufs`, `VOICEFORGE_LUFS`,
+  the API and the MCP tool); YouTube is reported to turn loud videos down and not to turn quiet ones up
+  (third-party sources). A real ffmpeg test fails with the old master and passes with the new.
+- `measure_lufs` returns `None` for silence (it returned -inf, and a gain computed from it was infinite).
+
 ### Fixed
 - **The language of a Chatterbox request goes in the body, not in `options`.** The server reads
   `language` from the top level of `/v1/audio/speech`; inside `options` it was ignored and
