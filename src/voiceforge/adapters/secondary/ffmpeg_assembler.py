@@ -37,7 +37,9 @@ class FfmpegAssembler:
         # demuxer does not resample, so a 24 kHz gap next to a 44.1 kHz line
         # played 46 % short, silently. Different engines (44.1k TTS, 22.05k
         # voice conversion) make this mandatory, not defensive.
-        target_rate = self._rate(Path(segments[0][0])) or 44_100
+        # The highest rate wins: taking the first segment's would silently bring a
+        # whole piece down to 22.05 kHz because one line (a timbre conversion) is.
+        target_rate = max((self._rate(Path(path)) for path, _ in segments), default=0) or 44_100
 
         parts: list[Path] = []
         for index, (line_path, pause_ms) in enumerate(segments):

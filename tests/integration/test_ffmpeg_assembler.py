@@ -88,3 +88,36 @@ def test_mixed_rates_are_normalised_before_concatenating(tmp_path):
     _, duration = FfmpegAssembler().assemble([(a, 300), (b, 0)], out, target_lufs=None)
 
     assert 2.25 <= duration <= 2.40, f"mixed rates mishandled: {duration}s"
+
+
+def _tone_at(path: Path, seconds: float, rate: int) -> Path:
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",
+            "-ar", str(rate), "-ac", "1", str(path),
+        ],
+        check=True,
+    )
+    return path
+
+
+def _rate_of(path: Path) -> int:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+         "stream=sample_rate", "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True,
+    )
+    return int(out.stdout.strip())
+
+
+def test_a_low_rate_first_line_does_not_bring_the_whole_piece_down(tmp_path):
+    # A timbre conversion comes out at 22.05 kHz; the synthesised lines at 44.1.
+    # The piece takes the highest rate, whichever line comes first.
+    low = _tone_at(tmp_path / "low.wav", 0.5, 22_050)
+    high = _tone_at(tmp_path / "high.wav", 0.5, 44_100)
+    out = tmp_path / "mix.wav"
+
+    FfmpegAssembler().assemble([(low, 200), (high, 0)], out, target_lufs=None)
+
+    assert _rate_of(out) == 44_100

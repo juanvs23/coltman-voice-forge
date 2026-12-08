@@ -24,6 +24,12 @@
   queue. Measured on 14 real lines trimmed: asked 1200 ms, heard 1.23-1.25 s; asked
   900 ms, heard 0.92-0.94 s (the margin adds about 50 ms). 363 tests pass, 5 more.
 
+### Fixed
+- **The assembler no longer takes the first line's sample rate for the whole piece.** A timbre
+  conversion comes out at 22.05 kHz and the synthesised lines at 44.1; with the converted line
+  first, the entire join was silently brought down to 22.05 kHz. The highest rate now wins
+  (a real ffmpeg test fails without the fix, 364 tests pass).
+
 ### Documented
 - Operator listening test, 2026-12-08: the `tempo` time-stretch (rubberband and atempo
   at 0.82) sounded robotic "like a loudspeaker"; the raw and the mastered renders
