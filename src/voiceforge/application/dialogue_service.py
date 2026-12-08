@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 import tempfile
 import wave
+from dataclasses import asdict
 from pathlib import Path
 from typing import Sequence
 
 from ..domain.errors import RenderFailed, ValidationError
-from ..domain.models import Chapter, ChapterResult, Dialogue, RenderResult
+from ..domain.models import (
+    Chapter,
+    ChapterResult,
+    Dialogue,
+    Fragment,
+    FragmentsResult,
+    RenderResult,
+)
 from .ports import (
     AudioAssembler,
     CatalogRepository,
@@ -63,6 +73,32 @@ class DialogueService:
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
 
+        self._workdir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=self._workdir, prefix="render-") as tmp:
+            pieces = self._render_lines(dialogue, Path(tmp), tempo)
+            segments = [(path, pause) for path, _, pause in pieces]
+            produced, duration = self._assembler.assemble(
+                segments, out_path, target_lufs
+            )
+
+        if not produced.exists():
+            raise RenderFailed("the assembler reported success but wrote no file")
+
+        return RenderResult(
+            path=produced,
+            duration_s=duration,
+            lines=len(dialogue.lines),
+            speakers=dialogue.speakers,
+        )
+
+    def _render_lines(
+        self, dialogue: Dialogue, tmp_dir: Path, tempo: float
+    ) -> list[tuple[Path, float, int]]:
+        """Synthesise (or act) every line into ``tmp_dir``.
+
+        Returns ``(wav, seconds, pause_after_ms)`` per line. Shared by the
+        one-file render and the fragment render, so a fix reaches both.
+        """
         # Fail before spending GPU time on an unknown voice.
         voices = {}
         for slug in dialogue.speakers:
@@ -97,52 +133,83 @@ class DialogueService:
             if line.source is not None
         }
 
+        pieces: list[tuple[Path, float, int]] = []
+        for index, line in enumerate(dialogue.lines):
+            line_path = tmp_dir / f"line-{index:04d}.wav"
+            if line.source is not None:
+                assert self._timbre is not None  # guarded above
+                self._timbre.timbre(
+                    resolved[index],
+                    voices[line.voice].ref_audio,
+                    line_path,
+                )
+                duration = _wav_duration(line_path)
+            else:
+                assert line.text is not None  # guaranteed by Line validation
+                duration = self._synth.synthesize(
+                    text=line.text,
+                    voice=voices[line.voice],
+                    emotion=line.emotion,
+                    speed=line.speed,
+                    out_path=line_path,
+                )
+                if abs(wanted[index] - 1.0) > 1e-6:
+                    assert self._stretcher is not None  # guarded above
+                    stretched = tmp_dir / f"line-{index:04d}.tempo.wav"
+                    duration = self._stretcher.stretch(line_path, stretched, wanted[index])
+                    line_path = stretched
+            if not line_path.exists() or duration <= 0:
+                raise RenderFailed(
+                    f"line {index} produced no audio for voice {line.voice}"
+                )
+            pieces.append((line_path, duration, line.pause_after_ms))
+
+        return pieces
+
+    def render_fragments(
+        self, dialogue: Dialogue, out_dir: Path, *, tempo: float = 1.0
+    ) -> FragmentsResult:
+        """Render every line to its own wav and write ``manifest.json`` beside them.
+
+        Nothing is joined and nothing is mastered: the silence between lines is
+        the montage's decision, and a defective line can be rendered again alone.
+        The manifest carries each file's real duration (read from the wav) and the
+        script's ``pause_after_ms``, so a montage tool can place every line.
+        """
+        out_dir = Path(out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
         self._workdir.mkdir(parents=True, exist_ok=True)
-        segments: list[tuple[Path, int]] = []
-
+        fragments: list[Fragment] = []
         with tempfile.TemporaryDirectory(dir=self._workdir, prefix="render-") as tmp:
-            tmp_dir = Path(tmp)
-            for index, line in enumerate(dialogue.lines):
-                line_path = tmp_dir / f"line-{index:04d}.wav"
-                if line.source is not None:
-                    assert self._timbre is not None  # guarded above
-                    self._timbre.timbre(
-                        resolved[index],
-                        voices[line.voice].ref_audio,
-                        line_path,
-                    )
-                    duration = _wav_duration(line_path)
-                else:
-                    assert line.text is not None  # guaranteed by Line validation
-                    duration = self._synth.synthesize(
+            pieces = self._render_lines(dialogue, Path(tmp), tempo)
+            for index, (path, duration, pause) in enumerate(pieces):
+                line = dialogue.lines[index]
+                target = out_dir / f"line-{index:04d}.wav"
+                shutil.copyfile(path, target)
+                fragments.append(
+                    Fragment(
+                        index=index,
+                        voice=line.voice,
                         text=line.text,
-                        voice=voices[line.voice],
-                        emotion=line.emotion,
-                        speed=line.speed,
-                        out_path=line_path,
+                        file=target.name,
+                        duration_s=round(_wav_duration(target) or duration, 3),
+                        pause_after_ms=pause,
                     )
-                    if abs(wanted[index] - 1.0) > 1e-6:
-                        assert self._stretcher is not None  # guarded above
-                        stretched = tmp_dir / f"line-{index:04d}.tempo.wav"
-                        duration = self._stretcher.stretch(line_path, stretched, wanted[index])
-                        line_path = stretched
-                if not line_path.exists() or duration <= 0:
-                    raise RenderFailed(
-                        f"line {index} produced no audio for voice {line.voice}"
-                    )
-                segments.append((line_path, line.pause_after_ms))
-
-            produced, duration = self._assembler.assemble(
-                segments, out_path, target_lufs
+                )
+        manifest = out_dir / "manifest.json"
+        manifest.write_text(
+            json.dumps(
+                {"title": dialogue.title, "fragments": [asdict(f) for f in fragments]},
+                ensure_ascii=False,
+                indent=2,
             )
-
-        if not produced.exists():
-            raise RenderFailed("the assembler reported success but wrote no file")
-
-        return RenderResult(
-            path=produced,
-            duration_s=duration,
-            lines=len(dialogue.lines),
+            + "\n",
+            encoding="utf-8",
+        )
+        return FragmentsResult(
+            directory=out_dir,
+            manifest=manifest,
+            fragments=tuple(fragments),
             speakers=dialogue.speakers,
         )
 

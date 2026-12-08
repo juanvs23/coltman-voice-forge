@@ -240,6 +240,26 @@ class RenderResult:
 
 
 @dataclass(frozen=True)
+class Fragment:
+    """One rendered line kept as its own file, for a montage to place."""
+
+    index: int
+    voice: str
+    text: str | None
+    file: str
+    duration_s: float
+    pause_after_ms: int
+
+
+@dataclass(frozen=True)
+class FragmentsResult:
+    directory: Path
+    manifest: Path
+    fragments: tuple[Fragment, ...]
+    speakers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class ChapterResult:
     """What one chapter produced: file, duration and the measured loudness."""
 

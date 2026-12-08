@@ -329,6 +329,18 @@ def _cmd_render(container, args) -> int:
         return 0
 
     dialogue = load_dialogue(args.script)
+    if args.fragments:
+        job = container.queue.submit(
+            "render",
+            lambda: container.dialogue.render_fragments(dialogue, out, tempo=args.tempo),
+        )
+        finished = container.queue.wait(job.id)
+        if finished.state == "failed":
+            raise VoiceForgeError(finished.error or "the render job failed")
+        result = finished.result
+        total = sum(f.duration_s for f in result.fragments)
+        print(f"{result.manifest}  {len(result.fragments)} fragments  {total:.1f}s of speech")
+        return 0
     job = container.queue.submit(
         "render",
         lambda: container.dialogue.render(
@@ -470,7 +482,7 @@ def build_parser() -> argparse.ArgumentParser:
     derive.add_argument("--tag", action="append", default=[])
     derive.set_defaults(func=_cmd_derive)
 
-    render = sub.add_parser("render", help="render a dialogue script to one wav")
+    render = sub.add_parser("render", help="render a dialogue script to one wav (or, with --fragments, one wav per line)")
     render.add_argument("script")
     render.add_argument("--out", required=True)
     render.add_argument("--lufs", type=float, default=-14.0)
@@ -479,6 +491,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="speaking rate of every line that sets no tempo of its own: the "
                              "rendered audio is time-stretched, pitch kept (0.8 is a quarter "
                              "slower; 0.5..1.5). The model's own 'speed' barely moves it")
+    render.add_argument("--fragments", action="store_true",
+                        help="treat --out as a folder: one wav per line plus manifest.json, "
+                             "nothing joined or mastered (the montage places the silences)")
     render.add_argument("--chapter", action="store_true",
                         help="split on '## chapter:' markers and write one wav per chapter")
     render.set_defaults(func=_cmd_render)

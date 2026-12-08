@@ -1,5 +1,27 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **`render --fragments`: one wav per line, nothing joined.** `--out` is a folder; it
+  receives `line-0000.wav`... and a `manifest.json` (per line: voice, text, file, real
+  duration read from the wav, `pause_after_ms`). The silence between lines is then the
+  montage's decision, a defective line can be rendered again alone, and the per-line
+  timings a video needs now exist. No mastering is applied to fragments (the joined
+  piece is mastered as a whole). The synthesis loop is shared with the one-file render,
+  so both paths stay in step (358 tests pass, 3 new). Measured on 14 real lines:
+  14 fragments, 100.0 s of speech.
+
+### Documented
+- Operator listening test, 2026-12-08: the `tempo` time-stretch (rubberband and atempo
+  at 0.82) sounded robotic "like a loudspeaker"; the raw and the mastered renders
+  without it were the best. Spectral metrics did not show it. Prefer shorter lines
+  and `pause_after_ms` to slow a narration.
+- Punctuation is a weak pause control: any sign gives 0.2-0.45 s, repeated signs
+  (`;;;`, `,,,`, `...`) add nothing, signs separated by spaces add up only slightly
+  (five spaced commas: +1.2 s over one sign). Silences above ~0.4 s need
+  `pause_after_ms` or fragments.
+
 ## [0.20.0] - 2026-12-07
 
 ### Added
