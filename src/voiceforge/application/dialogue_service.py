@@ -241,6 +241,7 @@ class DialogueService:
         *,
         target_lufs: float | None = -14.0,
         gap_ms: int | None = None,
+        out_rate: int | None = None,
     ) -> RenderResult:
         """Join the fragments a ``render --fragments`` wrote, with the silences chosen now.
 
@@ -258,6 +259,8 @@ class DialogueService:
             raise ValidationError("the manifest has no fragments")
         if gap_ms is not None and not 0 <= gap_ms <= 10_000:
             raise ValidationError("gap_ms must be within 0..10000")
+        if out_rate is not None and not 44_100 <= out_rate <= 96_000:
+            raise ValidationError("out_rate must be within 44100..96000: a voice is never taken below 44.1 kHz")
         segments: list[tuple[Path, int]] = []
         for item in fragments:
             path = manifest.parent / item["file"]
@@ -266,7 +269,9 @@ class DialogueService:
             segments.append((path, int(item["pause_after_ms"]) if gap_ms is None else gap_ms))
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        produced, duration = self._assembler.assemble(segments, out_path, target_lufs)
+        produced, duration = self._assembler.assemble(
+            segments, out_path, target_lufs, out_rate=out_rate
+        )
         if not produced.exists():
             raise RenderFailed("the assembler reported success but wrote no file")
         speakers = tuple(dict.fromkeys(item["voice"] for item in fragments))

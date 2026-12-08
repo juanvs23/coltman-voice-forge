@@ -140,3 +140,13 @@ def test_the_ffmpeg_trimmer_cuts_real_silence_off_both_ends(tmp_path) -> None:
     kept, removed_ms = FfmpegSilenceTrimmer().trim(source, tmp_path / "t.wav", -50.0)
     assert kept == pytest.approx(1.0 + 2 * 0.03, abs=0.06)
     assert removed_ms == pytest.approx((0.5 + 0.7 - 2 * 0.03) * 1000, abs=80)
+
+
+def test_join_passes_the_output_rate_and_refuses_one_below_44k(
+    dialogue_service, assembler, three_lines, tmp_path
+) -> None:
+    frags = dialogue_service.render_fragments(three_lines, tmp_path / "frags")
+    dialogue_service.join_fragments(frags.manifest, tmp_path / "a.wav", out_rate=48_000)
+    assert assembler.rates[-1] == 48_000
+    with pytest.raises(ValidationError, match="44.1 kHz"):
+        dialogue_service.join_fragments(frags.manifest, tmp_path / "b.wav", out_rate=22_050)

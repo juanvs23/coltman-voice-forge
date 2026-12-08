@@ -121,3 +121,18 @@ def test_a_low_rate_first_line_does_not_bring_the_whole_piece_down(tmp_path):
     FfmpegAssembler().assemble([(low, 200), (high, 0)], out, target_lufs=None)
 
     assert _rate_of(out) == 44_100
+
+
+def test_out_rate_resamples_the_joined_file_and_a_mastered_one_defaults_to_48k(tmp_path):
+    a = _tone_at(tmp_path / "a.wav", 0.5, 44_100)
+    out = tmp_path / "r.wav"
+    FfmpegAssembler().assemble([(a, 0)], out, target_lufs=None, out_rate=48_000)
+    assert _rate_of(out) == 48_000
+
+    plain = tmp_path / "p.wav"
+    FfmpegAssembler().assemble([(a, 0)], plain, target_lufs=None)
+    assert _rate_of(plain) == 44_100
+
+    mastered = tmp_path / "m.wav"
+    FfmpegAssembler().assemble([(a, 0)], mastered, target_lufs=-14.0)
+    assert _rate_of(mastered) == 48_000

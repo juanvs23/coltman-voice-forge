@@ -312,6 +312,7 @@ def _cmd_join(container, args) -> int:
         Path(args.out),
         target_lufs=None if args.no_master else args.lufs,
         gap_ms=args.gap_ms,
+        out_rate=args.rate,
     )
     print(f"{result.path}  {result.duration_s:.1f}s  {result.lines} lines  {', '.join(result.speakers)}")
     return 0
@@ -523,6 +524,9 @@ def build_parser() -> argparse.ArgumentParser:
     join.add_argument("--gap-ms", type=int, default=None,
                       help="the silence between every pair of lines, replacing each line's own "
                            "pause_after_ms")
+    join.add_argument("--rate", type=int, default=48_000,
+                      help="sample rate of the joined file, 44100..96000 (default 48000, the "
+                           "video standard); resampling adds no content")
     join.add_argument("--lufs", type=float, default=-14.0)
     join.add_argument("--no-master", action="store_true")
     join.set_defaults(func=_cmd_join)

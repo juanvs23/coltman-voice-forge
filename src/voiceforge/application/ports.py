@@ -63,6 +63,8 @@ class AudioAssembler(Protocol):
         segments: Sequence[tuple[Path, int]],
         out_path: Path,
         target_lufs: float | None,
+        *,
+        out_rate: int | None = None,
     ) -> tuple[Path, float]: ...
 
     def measure_lufs(self, path: Path) -> float | None:

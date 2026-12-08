@@ -24,7 +24,10 @@ class FfmpegAssembler:
         segments: Sequence[tuple[Path, int]],
         out_path: Path,
         target_lufs: float | None,
+        *,
+        out_rate: int | None = None,
     ) -> tuple[Path, float]:
+        """Join the segments. ``out_rate`` resamples the result (a mastered file is 48 kHz)."""
         if not segments:
             raise RenderFailed("nothing to assemble")
 
@@ -68,11 +71,15 @@ class FfmpegAssembler:
             self._ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
             "-f", "concat", "-safe", "0", "-i", str(list_file),
         ]
+        filters: list[str] = []
+        rate = out_rate
         if target_lufs is not None:
-            command += [
-                "-af", f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11",
-                "-ar", "48000",
-            ]
+            filters.append(f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11")
+            rate = rate or 48_000
+        if rate is not None:
+            filters.append(f"aresample={rate}:resampler=soxr")
+        if filters:
+            command += ["-af", ",".join(filters), "-ar", str(rate)]
         command.append(str(out_path))
         self._run(command, "could not assemble the dialogue")
 

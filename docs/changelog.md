@@ -24,6 +24,12 @@
   queue. Measured on 14 real lines trimmed: asked 1200 ms, heard 1.23-1.25 s; asked
   900 ms, heard 0.92-0.94 s (the margin adds about 50 ms). 363 tests pass, 5 more.
 
+### Changed
+- **`join --rate N`** (default 48000, range 44100..96000) sets the sample rate of the joined file;
+  `AudioAssembler.assemble` gains a keyword `out_rate`. A mastered file was already 48 kHz. Going
+  from 44.1 to 48 kHz adds no content (it is the video standard, so nothing resamples it later);
+  a rate below 44.1 kHz is refused. 366 tests pass.
+
 ### Fixed
 - **The assembler no longer takes the first line's sample rate for the whole piece.** A timbre
   conversion comes out at 22.05 kHz and the synthesised lines at 44.1; with the converted line

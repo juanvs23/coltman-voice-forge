@@ -53,8 +53,10 @@ class FakeAssembler:
     def __init__(self) -> None:
         self.calls: list[tuple[list[tuple[Path, int]], Path, float | None]] = []
         self.measured: list[Path] = []
+        self.rates: list[int | None] = []
 
-    def assemble(self, segments, out_path, target_lufs):
+    def assemble(self, segments, out_path, target_lufs, *, out_rate=None):
+        self.rates.append(out_rate)
         self.calls.append((list(segments), Path(out_path), target_lufs))
         Path(out_path).parent.mkdir(parents=True, exist_ok=True)
         Path(out_path).write_bytes(b"RIFF-fake-mix")
