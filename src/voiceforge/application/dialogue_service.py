@@ -22,6 +22,7 @@ from ..domain.models import (
 from .ports import (
     AudioAssembler,
     CatalogRepository,
+    SilenceTrimmer,
     SpeechSynthesizer,
     TimbreTransformer,
     TimeStretcher,
@@ -38,6 +39,7 @@ class DialogueService:
         *,
         timbre: TimbreTransformer | None = None,
         stretcher: TimeStretcher | None = None,
+        trimmer: SilenceTrimmer | None = None,
     ) -> None:
         self._catalog = catalog
         self._synth = synthesizer
@@ -49,6 +51,8 @@ class DialogueService:
         # Optional for the same reason: a line asking for a tempo without it is
         # a clear error, and a script that never asks needs nothing.
         self._stretcher = stretcher
+        # Optional like the stretcher: only a fragment render that asks to trim needs it.
+        self._trimmer = trimmer
 
     def render(
         self,
@@ -167,7 +171,12 @@ class DialogueService:
         return pieces
 
     def render_fragments(
-        self, dialogue: Dialogue, out_dir: Path, *, tempo: float = 1.0
+        self,
+        dialogue: Dialogue,
+        out_dir: Path,
+        *,
+        tempo: float = 1.0,
+        trim_db: float | None = None,
     ) -> FragmentsResult:
         """Render every line to its own wav and write ``manifest.json`` beside them.
 
@@ -175,7 +184,13 @@ class DialogueService:
         the montage's decision, and a defective line can be rendered again alone.
         The manifest carries each file's real duration (read from the wav) and the
         script's ``pause_after_ms``, so a montage tool can place every line.
+
+        ``trim_db`` cuts the silence off both ends of every line below that level
+        (for example -50), so the silence a montage adds is the only one: the
+        milliseconds removed are recorded as ``trimmed_ms``.
         """
+        if trim_db is not None and self._trimmer is None:
+            raise ValidationError("trimming was asked for but no trimmer is configured")
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         self._workdir.mkdir(parents=True, exist_ok=True)
@@ -185,7 +200,12 @@ class DialogueService:
             for index, (path, duration, pause) in enumerate(pieces):
                 line = dialogue.lines[index]
                 target = out_dir / f"line-{index:04d}.wav"
-                shutil.copyfile(path, target)
+                removed = 0
+                if trim_db is not None:
+                    assert self._trimmer is not None  # guarded above
+                    duration, removed = self._trimmer.trim(path, target, trim_db)
+                else:
+                    shutil.copyfile(path, target)
                 fragments.append(
                     Fragment(
                         index=index,
@@ -194,6 +214,7 @@ class DialogueService:
                         file=target.name,
                         duration_s=round(_wav_duration(target) or duration, 3),
                         pause_after_ms=pause,
+                        trimmed_ms=removed,
                     )
                 )
         manifest = out_dir / "manifest.json"
@@ -212,6 +233,44 @@ class DialogueService:
             fragments=tuple(fragments),
             speakers=dialogue.speakers,
         )
+
+    def join_fragments(
+        self,
+        manifest: Path,
+        out_path: Path,
+        *,
+        target_lufs: float | None = -14.0,
+        gap_ms: int | None = None,
+    ) -> RenderResult:
+        """Join the fragments a ``render --fragments`` wrote, with the silences chosen now.
+
+        ``gap_ms`` replaces every line's ``pause_after_ms`` (the montage decides
+        the spacing); without it each line keeps the pause its script gave. The
+        whole is mastered once, never line by line, so the levels do not jump.
+        """
+        manifest = Path(manifest)
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            fragments = data["fragments"]
+        except (OSError, ValueError, KeyError) as exc:
+            raise ValidationError(f"not a fragments manifest: {manifest}") from exc
+        if not fragments:
+            raise ValidationError("the manifest has no fragments")
+        if gap_ms is not None and not 0 <= gap_ms <= 10_000:
+            raise ValidationError("gap_ms must be within 0..10000")
+        segments: list[tuple[Path, int]] = []
+        for item in fragments:
+            path = manifest.parent / item["file"]
+            if not path.is_file():
+                raise ValidationError(f"a fragment is missing: {path}")
+            segments.append((path, int(item["pause_after_ms"]) if gap_ms is None else gap_ms))
+        out_path = Path(out_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        produced, duration = self._assembler.assemble(segments, out_path, target_lufs)
+        if not produced.exists():
+            raise RenderFailed("the assembler reported success but wrote no file")
+        speakers = tuple(dict.fromkeys(item["voice"] for item in fragments))
+        return RenderResult(path=produced, duration_s=duration, lines=len(fragments), speakers=speakers)
 
     def _resolve_source(self, base_dir: Path | None, source: str) -> Path:
         """Resolve a take against the script's folder, or the cwd for API text."""

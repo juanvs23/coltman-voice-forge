@@ -249,6 +249,7 @@ class Fragment:
     file: str
     duration_s: float
     pause_after_ms: int
+    trimmed_ms: int = 0
 
 
 @dataclass(frozen=True)

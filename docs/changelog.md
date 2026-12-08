@@ -12,6 +12,18 @@
   so both paths stay in step (358 tests pass, 3 new). Measured on 14 real lines:
   14 fragments, 100.0 s of speech.
 
+- **`render --fragments --trim [DB]`** cuts the silence off both ends of every line
+  below DB (default -50), keeping a 30 ms margin and a 10 ms fade at each end so a join
+  does not click. The milliseconds removed per line are recorded as `trimmed_ms`. New
+  port `SilenceTrimmer`, adapter `FfmpegSilenceTrimmer`. `--trim` without `--fragments`
+  is refused.
+- **`join <manifest.json> --out <wav> [--gap-ms N] [--lufs L | --no-master]`** joins the
+  fragments of a `--fragments` render with the silence the montage chose (`--gap-ms`
+  replaces every line's `pause_after_ms`; without it each keeps its own) and masters the
+  whole once, never line by line. It reuses `AudioAssembler`, needs no model and does not
+  queue. Measured on 14 real lines trimmed: asked 1200 ms, heard 1.23-1.25 s; asked
+  900 ms, heard 0.92-0.94 s (the margin adds about 50 ms). 363 tests pass, 5 more.
+
 ### Documented
 - Operator listening test, 2026-12-08: the `tempo` time-stretch (rubberband and atempo
   at 0.82) sounded robotic "like a loudspeaker"; the raw and the mastered renders

@@ -305,6 +305,18 @@ def _cmd_derive(container, args) -> int:
     return 0
 
 
+def _cmd_join(container, args) -> int:
+    # No model work, so it does not queue: it is one ffmpeg pass over finished audio.
+    result = container.dialogue.join_fragments(
+        Path(args.manifest),
+        Path(args.out),
+        target_lufs=None if args.no_master else args.lufs,
+        gap_ms=args.gap_ms,
+    )
+    print(f"{result.path}  {result.duration_s:.1f}s  {result.lines} lines  {', '.join(result.speakers)}")
+    return 0
+
+
 def _cmd_render(container, args) -> int:
     out = Path(args.out)
     target_lufs = None if args.no_master else args.lufs
@@ -329,10 +341,14 @@ def _cmd_render(container, args) -> int:
         return 0
 
     dialogue = load_dialogue(args.script)
+    if args.trim is not None and not args.fragments:
+        raise VoiceForgeError("--trim only applies to --fragments")
     if args.fragments:
         job = container.queue.submit(
             "render",
-            lambda: container.dialogue.render_fragments(dialogue, out, tempo=args.tempo),
+            lambda: container.dialogue.render_fragments(
+                dialogue, out, tempo=args.tempo, trim_db=args.trim
+            ),
         )
         finished = container.queue.wait(job.id)
         if finished.state == "failed":
@@ -494,9 +510,22 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("--fragments", action="store_true",
                         help="treat --out as a folder: one wav per line plus manifest.json, "
                              "nothing joined or mastered (the montage places the silences)")
+    render.add_argument("--trim", type=float, nargs="?", const=-50.0, default=None, metavar="DB",
+                        help="with --fragments: cut the silence off both ends of every line "
+                             "below DB (default -50), so the montage's silence is the only one")
     render.add_argument("--chapter", action="store_true",
                         help="split on '## chapter:' markers and write one wav per chapter")
     render.set_defaults(func=_cmd_render)
+
+    join = sub.add_parser("join", help="join the fragments of a render --fragments into one wav")
+    join.add_argument("manifest")
+    join.add_argument("--out", required=True)
+    join.add_argument("--gap-ms", type=int, default=None,
+                      help="the silence between every pair of lines, replacing each line's own "
+                           "pause_after_ms")
+    join.add_argument("--lufs", type=float, default=-14.0)
+    join.add_argument("--no-master", action="store_true")
+    join.set_defaults(func=_cmd_join)
 
     serve = sub.add_parser("serve", help="HTTP API + web UI")
     serve.add_argument("--host", default="127.0.0.1")

@@ -74,6 +74,14 @@ class AudioAssembler(Protocol):
         ...
 
 
+class SilenceTrimmer(Protocol):
+    """Cut the silence off both ends of a rendered line."""
+
+    def trim(self, source: Path, out_path: Path, threshold_db: float) -> tuple[float, int]:
+        """Return (seconds kept, milliseconds removed in total)."""
+        ...
+
+
 class TimeStretcher(Protocol):
     """Change the speaking rate of a rendered line, keeping its pitch."""
 
