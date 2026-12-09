@@ -5,11 +5,16 @@
 > debt schedule. Update the Next Step on every completed work unit.
 
 ## Next step
-**P7 — Operational polish.** P6 closed with chapters (A) and acted `source:`
-lines (B). `slug@2` versioning stays in the backlog: a bare voice name must not
-change meaning, or old renders stop being reproducible. The duration guard is
-deferred by the operator's decision. P7 gives `dist/` pruning an auditable
-command and adds CI.
+**Push, then P8 — Narration on Chatterbox, checked.** The 2026-12-08 work is committed locally (seven
+commits, `1f92109` to `3cca7d6`) and waits for the operator's order to push. Delivered: `render --fragments
+[--trim]` and `join` (exact silences, `--rate`), a constant-gain and true-peak-limiter master (default
+-18 LUFS), Chatterbox as the narrating engine (`VOICEFORGE_SPEECH_ENGINE`) and `verify-lines`. Open, in
+order: (1) words/min per line in the fragments manifest, so a delivery can be checked against a pace band;
+(2) `verify-lines` as an option of `render --fragments` that re-renders a cut line with another seed (the
+`SpeechSynthesizer` port has no seed argument yet); (3) an emotion path for Chatterbox that the ear
+accepts (its `exaggeration` mapping is an unheard heuristic); (4) engines untried: Qwen3-TTS VoiceDesign,
+VoxCPM2, dots.tts, FireRedTTS3 (all Apache-2.0); (5) P7 (operational polish: `dist/` pruning, CI) is
+still pending. Zonos3 and CosyVoice3 weights are on disk and rejected by ear.
 
 ## Snapshot (2026-11-23)
 
