@@ -11,7 +11,14 @@ import json
 import sys
 from pathlib import Path
 
+from ...adapters.secondary.engine_doctor import (
+    build_report,
+    format_report,
+    load_engines,
+    probe_vram,
+)
 from ...application.audition_store import AuditionStore
+from ...config import PROJECT_ROOT, Settings
 from ...container import build
 from ...domain.errors import ValidationError, VoiceForgeError
 from ...domain.models import Emotion, EmotionAxis, VoiceBrief
@@ -65,6 +72,25 @@ def _cmd_runtime(container, args) -> int:
 
 def _cmd_status(container, args) -> int:
     print(json.dumps(dict(container.engine.status()), indent=2, ensure_ascii=False))
+    return 0
+
+
+def _run_doctor(args) -> int:
+    """Read-only diagnostics. Runs WITHOUT building the container on purpose:
+    doctor exists to explain a setup the container might refuse to build
+    (e.g. chatterbox selected but its model missing), so it must not depend
+    on the wiring it is diagnosing.
+    """
+    import os
+
+    table = Path(
+        args.engines
+        or os.getenv("VOICEFORGE_ENGINES_FILE")
+        or (PROJECT_ROOT / "engines.yaml")
+    )
+    engines = load_engines(table)
+    report = build_report(Settings(), engines, probe_vram(), PROJECT_ROOT)
+    print(format_report(report))
     return 0
 
 
@@ -414,6 +440,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="model host health").set_defaults(func=_cmd_status)
     sub.add_parser("queue", help="queue depth and recent jobs").set_defaults(func=_cmd_queue)
 
+    doctor = sub.add_parser(
+        "doctor", help="read-only: which engines are available, and what is missing (no host is started)"
+    )
+    doctor.add_argument("--engines", default=None, help="path to the engines table (default: engines.yaml at the repo root)")
+    doctor.set_defaults(func=_run_doctor)
+
     runtime = sub.add_parser("runtime", help="detect the machine and build the model runtime into dist/")
     runtime.add_argument("action", nargs="?", default="status", choices=["status", "plan", "build"])
     runtime.add_argument("--backend", default="auto", choices=["auto", "cuda", "vulkan", "cpu"])
@@ -568,6 +600,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "doctor":
+        # No container: see _run_doctor. Diagnostics must survive a setup the
+        # wiring itself would refuse.
+        try:
+            return int(_run_doctor(args) or 0)
+        except VoiceForgeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     container = build()
     try:
         return int(args.func(container, args) or 0)

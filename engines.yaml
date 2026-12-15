@@ -1,0 +1,118 @@
+# Engine table for `voice-forge doctor` — the advisory map of what could speak.
+#
+# Semantics:
+#   role               the job the engine holds in the two-engine end state
+#                      (design = creates voices, speech = narrates lines).
+#   model_env/model_default
+#                      where the weights are expected: an env override wins,
+#                      else the repo-relative default. For qwen the "model" is
+#                      a Hugging Face repo the host fetches on first warm.
+#   min_vram_gb        ADVISORY floor, compared against total host VRAM.
+#                      Measured where a measurement exists (ming 1.9 GB Q8,
+#                      indextts ~6 GB peak sampled in the prototype); the rest
+#                      are conservative estimates, labelled advisory everywhere.
+#   supports_*         capability of the model/host once wired; the `status`
+#                      the doctor derives is the wiring truth (planned and
+#                      unwired engines are NEVER reported available).
+#   isolation          how the engine runs today: audiocpp-server (resident
+#                      GGUF server), http-host (python host over JSON),
+#                      http-host-planned (spec only), none (not wired).
+#   status             only for isolation none/http-host-planned: the wiring
+#                      state the doctor must report.
+#
+# `narrator_engine` selection in config.py does NOT read this file: it stays
+# env/file based (VOICEFORGE_SPEECH_ENGINE + the chatterbox GGUF on disk).
+# This table is the doctor's mirror; a test pins the ming/chatterbox defaults
+# to Settings so the mirror cannot drift silently.
+
+engines:
+  - id: ming
+    role: design
+    display_name: Ming-3.0-TTS 0.5B (GGUF, audio.cpp)
+    model_env: VOICEFORGE_MODEL
+    model_default: models/ming3/ming-3.0-tts-0.5b-q8_0.gguf
+    min_vram_gb: 2.0
+    supports_emotion: true
+    supports_cloning: true
+    isolation: audiocpp-server
+    install_hint: >-
+      Download the Q8_0 GGUF from the audio-cpp Hugging Face repo (see README,
+      "Which model does it use?") to the path above, or point VOICEFORGE_MODEL
+      at an existing file. Ming also narrates as the fallback speech engine.
+    setup_snippet: |
+      mkdir -p models/ming3
+      curl -L -o models/ming3/ming-3.0-tts-0.5b-q8_0.gguf \
+        https://huggingface.co/audio-cpp/Ming-3.0-TTS-0.5B-GGUF/resolve/main/ming-3.0-tts-0.5b-q8_0.gguf
+
+  - id: chatterbox
+    role: speech
+    display_name: Chatterbox (GGUF, audio.cpp server)
+    model_env: VOICEFORGE_CHATTERBOX_MODEL
+    model_default: models/Chatterbox-GGUF/chatterbox-q8_0.gguf
+    min_vram_gb: 3.0
+    supports_emotion: false
+    supports_cloning: true
+    isolation: audiocpp-server
+    install_hint: >-
+      Download the Chatterbox GGUF (see README). It narrates by cloning the
+      catalog reference; the eight emotion axes fold into its single
+      exaggeration dial. VOICEFORGE_SPEECH_ENGINE=auto selects it when present.
+    setup_snippet: |
+      mkdir -p models/Chatterbox-GGUF
+      curl -L -o models/Chatterbox-GGUF/chatterbox-q8_0.gguf \
+        https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/main/Chatterbox-GGUF/chatterbox-q8_0.gguf
+
+  - id: qwen
+    role: speech
+    display_name: Qwen3-TTS (optional HTTP host, torch venv)
+    model_env: VF_SPEECH_REPO
+    model_default: Qwen/Qwen3-TTS-12Hz-1.7B-Base
+    host_script: engines/qwen_host.py
+    min_vram_gb: 6.0
+    supports_emotion: false
+    supports_cloning: true
+    isolation: http-host
+    install_hint: >-
+      Needs a torch venv with qwen_tts (VOICEFORGE_ENGINE_PYTHON) and
+      VOICEFORGE_ADAPTER=qwen. Weights download from HF on first warm. Its
+      Base speech backend clones but ignores emotion instructions (the host
+      reports this in /health); kept as the worked HTTP-host precedent.
+    setup_snippet: |
+      VOICEFORGE_ADAPTER=qwen VOICEFORGE_ENGINE_PYTHON=/path/to/qwen-tts/.venv/bin/python \
+        uv run voice-forge up
+
+  - id: cosyvoice3
+    role: speech
+    display_name: CosyVoice3 (GGUF, present but unwired)
+    model_env: VOICEFORGE_COSYVOICE3_MODEL
+    model_default: models/CosyVoice3-GGUF/cosyvoice3-q8_0.gguf
+    min_vram_gb: 3.0
+    supports_emotion: false
+    supports_cloning: false
+    isolation: none
+    status: unwired
+    install_hint: >-
+      The GGUF is on disk locally but no adapter is wired in voice-forge and
+      its measured behaviour (mel-resize speed only, L3 seed truncation) is
+      not recommended. See docs/models-tested.md. Not selectable.
+    setup_snippet: |
+      # No setup: unwired. See docs/models-tested.md before considering it.
+
+  - id: indextts
+    role: speech
+    display_name: IndexTTS-2.5 (planned HTTP host)
+    model_env: VOICEFORGE_INDEXTTS_MODEL
+    model_default: models/IndexTTS-2.5
+    min_vram_gb: 6.0
+    supports_emotion: true
+    supports_cloning: true
+    isolation: http-host-planned
+    status: planned
+    install_hint: >-
+      Adopted for narration; the HTTP host is spec-only today
+      (docs/index-tts-host.md) and the client mapping is implemented. Weights
+      under models/IndexTTS-2.5 do NOT make it available: never reported as
+      such until the host exists and is wired.
+    setup_snippet: |
+      # Planned, not runnable yet. Spec: docs/index-tts-host.md
+      # Future shape: VOICEFORGE_ADAPTER=indextts uv run voice-forge up

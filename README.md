@@ -195,6 +195,12 @@ are folded into its `exaggeration`; a free-text hint and `speed` are ignored. It
 digits: hand it numbers as words. A longer, clean reference clones better (a 118 s one gave
 a pitch spread of 1.8 semitones between lines, a 3 s derived one 7.2).
 
+**Which engines could speak here?** `uv run voice-forge doctor` prints, read-only, per
+engine in [`engines.yaml`](engines.yaml): whether it is available/wired/planned (IndexTTS
+is reported planned until its host exists, however many weights are on disk), why, the
+install hint, the host VRAM against each engine's advisory floor, and who would narrate
+under the current settings. It starts no host and loads no model.
+
 **Check that a line was said in full.** An engine can drop words without failing.
 `voice-forge verify-lines <manifest.json>` transcribes each fragment of a `render
 --fragments` with whisper.cpp and reports the share of the text heard (exit code 3 if a line

@@ -30,6 +30,15 @@
   order, `intensity` → `emo_alpha`, `hint` → `emo_text`, `speed` →
   `duration_factor` = 1/speed clamped 0.5–2.0). The host itself is not wired;
   `doctor` reports the engine as planned.
+- **`voice-forge doctor` + `engines.yaml`.** A read-only diagnostic over a data
+  table of the five engines (ming, chatterbox, qwen, cosyvoice3, indextts):
+  per-engine availability (available / missing / unwired / planned — planned and
+  unwired are never reported available, whatever is on disk), reason, install
+  hint, model env/default, advisory VRAM floor vs the probed host total, and the
+  would-be narrator from the existing `narrator_engine` selection. It runs
+  without building the container, starts no host and loads no model.
+  `narrator_engine` itself is unchanged (the table is a tested mirror of its
+  defaults, not a second source of truth).
 - **Chatterbox as the narrating engine.** `AudiocppChatterboxServer` performs the narration
   through the resident `audio.cpp` server (family `chatterbox`, MIT, 24 kHz native, cloning the
   catalog voice's reference); Ming still designs voices. `VOICEFORGE_SPEECH_ENGINE` is `auto`
