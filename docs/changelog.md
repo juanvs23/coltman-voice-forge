@@ -20,6 +20,16 @@
   `ref_transcript`, so transcript-aware cloning hosts (the qwen host switches mode
   on its presence; the planned IndexTTS host consumes it) get it without a manual
   `add --transcript`. No preview text, no transcript: unchanged.
+- **IndexTTS host contract (spec) + tested emotion mapping.** `docs/index-tts-host.md`
+  specifies the future HTTP host on the qwen precedent (endpoints, `/health`
+  capability block, `/synthesize` field allowlist with unknown keys rejected,
+  per-op timeouts, wedge kill/respawn through the existing pidfd+token path,
+  explicit up/warm/render/down with no auto-reap). The client mapping is
+  implemented and unit-tested now, with no model load:
+  `adapters/secondary/index_tts_mapping.py` (axes → `emo_vector` in the pinned
+  order, `intensity` → `emo_alpha`, `hint` → `emo_text`, `speed` →
+  `duration_factor` = 1/speed clamped 0.5–2.0). The host itself is not wired;
+  `doctor` reports the engine as planned.
 - **Chatterbox as the narrating engine.** `AudiocppChatterboxServer` performs the narration
   through the resident `audio.cpp` server (family `chatterbox`, MIT, 24 kHz native, cloning the
   catalog voice's reference); Ming still designs voices. `VOICEFORGE_SPEECH_ENGINE` is `auto`

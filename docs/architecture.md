@@ -105,9 +105,15 @@ host reported `"emotion": "unsupported-by-speech-backend"` in `/health`. That
 limitation is the recorded reason for the change to Ming-3.0, not a property of
 the port.
 
-Because the stack is Apache/MIT only, **IndexTTS-2.5 is excluded** (bilibili
-license), even though it has the best measured Spanish cloning. Its emotion
-interface is the reference design for the port, not an implementation target.
+**IndexTTS-2.5 is adopted for narration** (operator decision, superseding the
+Apache/MIT-only admission recorded earlier): it has the best measured Spanish
+cloning and a numeric emotion dial — its `emo_vector`/`emo_alpha`/`emo_text`
+interface is the reference design for the port, with the client-side mapping
+implemented and tested in `adapters/secondary/index_tts_mapping.py`. Its
+licence is the bilibili Model Use License (free below 100M MAU / RMB 1B
+revenue; the LICENSE copy is retained in the models directory), an explicit
+exception documented in [`docs/models-tested.md`](models-tested.md). The HTTP
+host itself is still spec-only: [`docs/index-tts-host.md`](index-tts-host.md).
 
 ## Runtime bootstrap
 
