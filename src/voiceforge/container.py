@@ -21,6 +21,7 @@ from .adapters.secondary.ffmpeg_stretcher import FfmpegTimeStretcher
 from .adapters.secondary.ffmpeg_trimmer import FfmpegSilenceTrimmer
 from .adapters.secondary.ffmpeg_transformer import FfmpegTransformer
 from .adapters.secondary.fs_catalog import FileCatalog
+from .adapters.secondary.index_tts_http import IndexTTSHttpEngine
 from .adapters.secondary.fs_job_state import FileJobState
 from .adapters.secondary.runtime_builder import RuntimeBuilder
 from .application.catalog_service import CatalogService
@@ -77,7 +78,28 @@ def build(settings: Settings | None = None) -> Container:
         env=_runtime_env(settings),
     )
 
-    if settings.adapter == "audiocpp" and settings.transport == "server":
+    if settings.adapter == "qwen" and settings.narrator_engine == "indextts":
+        raise ValueError(
+            "conflicting engine selection: VOICEFORGE_ADAPTER=qwen narrates through "
+            "the qwen host, but VOICEFORGE_SPEECH_ENGINE selects indextts; unset one"
+        )
+    if settings.adapter == "indextts" or settings.narrator_engine == "indextts":
+        # IndexTTS-2.5 (two-engine end state): Ming creates voices, this host
+        # narrates them. Speech only — `design` on this adapter fails loudly.
+        supervisor = EngineSupervisor(
+            python_exe=settings.indextts_python,
+            script=settings.indextts_script,
+            base_url=settings.engine_url,
+            log_path=settings.out_dir / "indextts-engine.log",
+            pid_path=settings.out_dir / "indextts-engine.pid",
+            lock_path=settings.out_dir / "indextts-engine.lock",
+            busy=lambda: bool(work_queue.snapshot()["busy"]),
+            env={"VOICEFORGE_INDEXTTS_MODEL": str(settings.indextts_model_dir)},
+        )
+        http_engine = IndexTTSHttpEngine(settings.engine_url, supervisor=supervisor)
+        designer = synthesizer = http_engine
+        engine = supervisor
+    elif settings.adapter == "audiocpp" and settings.transport == "server":
         # Resident model: one load, many lines.
         url = f"http://127.0.0.1:{settings.audiocpp_port}"
         chatterbox = settings.narrator_engine == "chatterbox"
@@ -122,7 +144,9 @@ def build(settings: Settings | None = None) -> Container:
             busy=lambda: bool(work_queue.snapshot()["busy"]),
         )
     else:
-        raise ValueError(f"unknown adapter {settings.adapter!r}; expected audiocpp or qwen")
+        raise ValueError(
+            f"unknown adapter {settings.adapter!r}; expected audiocpp, qwen or indextts"
+        )
 
     return Container(
         settings=settings,

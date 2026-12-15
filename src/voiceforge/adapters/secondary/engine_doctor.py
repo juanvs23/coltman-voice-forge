@@ -5,8 +5,10 @@ The table (``engines.yaml`` at the repo root, overridable with
 availability lines. Rules it never breaks:
 
 * **Planned and unwired engines are never reported available**, even when
-  their weights happen to be on disk. IndexTTS-2.5 is ``planned`` until its
-  HTTP host exists (``docs/index-tts-host.md``); CosyVoice3 is ``unwired``.
+  their weights happen to be on disk. CosyVoice3 is ``unwired``; IndexTTS-2.5
+  became ``available`` only when its HTTP host landed
+  (``docs/index-tts-host.md``), and its row now turns on the host script,
+  like qwen's — weights alone still prove nothing.
 * VRAM floors are **advisory**: host total vs floor is printed as advice,
   never as a pass/fail gate, and an unprobeable GPU is reported as unknown.
 * **Read-only**: filesystem existence checks and one ``nvidia-smi`` query.
@@ -190,7 +192,8 @@ def engine_status(
         if script is not None and script.is_file():
             status = "available"
             reason = (
-                f"host script present; weights ({model}) download on first warm; "
+                f"host script present; {model_note} at {model} "
+                "(weights load on first warm, from disk or download); "
                 "the torch venv is not probed by doctor"
             )
         else:
@@ -225,9 +228,21 @@ def engine_status(
 def would_be_narrator(settings) -> tuple[str, str]:
     """Who would narrate under the current settings — the existing selection, read aloud."""
 
+    if getattr(settings, "adapter", "audiocpp") == "indextts":
+        return (
+            "indextts",
+            "VOICEFORGE_ADAPTER=indextts: the IndexTTS-2.5 HTTP host narrates "
+            "(speech only; Ming designs voices)",
+        )
     if getattr(settings, "adapter", "audiocpp") == "qwen":
         return "qwen", "VOICEFORGE_ADAPTER=qwen: the HTTP host both designs and narrates"
     engine = settings.narrator_engine
+    if engine == "indextts":
+        return (
+            "indextts",
+            f"VOICEFORGE_SPEECH_ENGINE={settings.speech_engine} (explicit): "
+            "narration routes to the IndexTTS-2.5 HTTP host",
+        )
     if settings.speech_engine in ("ming", "chatterbox"):
         return engine, f"VOICEFORGE_SPEECH_ENGINE={settings.speech_engine} (explicit)"
     reason = (

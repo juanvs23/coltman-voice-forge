@@ -9,6 +9,12 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _default_indextts_python() -> str:
+    """The IndexTTS venv python, when the local clone/venv layout exists."""
+    candidate = PROJECT_ROOT / "engines" / "index-tts" / "venv" / "bin" / "python"
+    return str(candidate) if candidate.exists() else "python3"
+
+
 def _default_runtime_lib() -> Path | None:
     """A CUDA build made against the local cuFFT prefix needs it at run time."""
     from_env = os.getenv("VOICEFORGE_RUNTIME_LIB")
@@ -46,8 +52,30 @@ class Settings:
     runtime_revision: str = field(
         default_factory=lambda: os.getenv("VOICEFORGE_RUNTIME_REVISION", "main")
     )
-    # Which adapter pair is wired: "audiocpp" (GGUF, no torch) or "qwen".
+    # Which adapter pair is wired: "audiocpp" (GGUF, no torch), "qwen", or
+    # "indextts" (IndexTTS-2.5 HTTP host, speech only).
     adapter: str = field(default_factory=lambda: os.getenv("VOICEFORGE_ADAPTER", "audiocpp"))
+    # IndexTTS-2.5 host wiring (only used by the indextts adapter): the venv
+    # python that has the model stack, the host script, and the weights dir.
+    indextts_python: str = field(
+        default_factory=lambda: os.getenv("VOICEFORGE_INDEXTTS_PYTHON", _default_indextts_python())
+    )
+    indextts_script: Path = field(
+        default_factory=lambda: Path(
+            os.getenv(
+                "VOICEFORGE_INDEXTTS_SCRIPT",
+                str(PROJECT_ROOT / "engines" / "index_tts_host.py"),
+            )
+        )
+    )
+    indextts_model_dir: Path = field(
+        default_factory=lambda: Path(
+            os.getenv(
+                "VOICEFORGE_INDEXTTS_MODEL",
+                str(PROJECT_ROOT / "models" / "IndexTTS-2.5"),
+            )
+        )
+    )
     # How the audiocpp adapter talks to the runtime: "server" keeps the model
     # resident; "cli" spawns one process per call.
     transport: str = field(default_factory=lambda: os.getenv("VOICEFORGE_TRANSPORT", "server"))
@@ -82,8 +110,10 @@ class Settings:
             )
         )
     )
-    # Which engine narrates: "ming", "chatterbox", or "auto" (Chatterbox when its model
-    # file is on disk, Ming otherwise). Voice design is always Ming.
+    # Which engine narrates: "ming", "chatterbox", "indextts" (the IndexTTS-2.5
+    # HTTP host; "index-tts" is accepted as an alias), or "auto" (Chatterbox when
+    # its model file is on disk, Ming otherwise). Voice design is always Ming;
+    # selecting indextts routes narration to its host (see container.py).
     speech_engine: str = field(default_factory=lambda: os.getenv("VOICEFORGE_SPEECH_ENGINE", "auto"))
     # `verify` transcribes every fragment with whisper.cpp and compares it with its text.
     whisper_bin: Path | None = field(
@@ -123,6 +153,9 @@ class Settings:
             runtime_repo=self.runtime_repo,
             runtime_revision=self.runtime_revision,
             adapter=self.adapter,
+            indextts_python=self.indextts_python,
+            indextts_script=self.indextts_script.expanduser().resolve(),
+            indextts_model_dir=self.indextts_model_dir.expanduser().resolve(),
             transport=self.transport,
             audiocpp_port=self.audiocpp_port,
             device=self.device,
@@ -146,4 +179,6 @@ class Settings:
         """The engine that actually narrates: an explicit choice, or Chatterbox when present."""
         if self.speech_engine in ("ming", "chatterbox"):
             return self.speech_engine
+        if self.speech_engine in ("indextts", "index-tts"):
+            return "indextts"
         return "chatterbox" if self.chatterbox_model_path.is_file() else "ming"

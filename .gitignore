@@ -15,6 +15,10 @@ out/
 # Engine host
 engines/.venv/
 
+# IndexTTS-2.5 local engine provisioning (upstream clone + venv; see
+# engines/index_tts_host.py defaults and docs/index-tts-host.md)
+engines/index-tts/
+
 # Compiled model runtime (built by `voice-forge runtime build`)
 dist/
 
