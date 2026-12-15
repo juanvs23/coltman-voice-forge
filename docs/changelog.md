@@ -3,6 +3,17 @@
 ## [Unreleased]
 
 ### Added
+- **`[pause]` intra-line markers.** A synthesised line's `text` may carry authored
+  silences: `[pause]` (350 ms), `[pause 500]`/`[pause 500ms]` (milliseconds),
+  `[pause 0.5s]`, clamped at 10 000 ms, adjacent markers summing, a leading marker
+  silencing before the first word, unknown `[...]` passing as text. The dialogue
+  service (`domain.script.parse_pause_spans`) synthesises span by span through the
+  existing `SpeechSynthesizer` port, applies `tempo` per span BEFORE stitching
+  (authored silences are never stretched) and hands the assembler a flat
+  `[(wav, pause_ms)]` list; a trailing marker stacks onto `pause_after_ms`.
+  Authored silence stacks on top of the engine's punctuation pauses, and there is
+  no whole-line duration target: the port cannot mean one per span, so none is
+  invented. Acted (`source:`) lines are untouched.
 - **Chatterbox as the narrating engine.** `AudiocppChatterboxServer` performs the narration
   through the resident `audio.cpp` server (family `chatterbox`, MIT, 24 kHz native, cloning the
   catalog voice's reference); Ming still designs voices. `VOICEFORGE_SPEECH_ENGINE` is `auto`

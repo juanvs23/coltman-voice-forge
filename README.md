@@ -81,6 +81,23 @@ pause of roughly 0.2 to 0.4 s, so punctuating at every breath group slows and
 shapes the read; a text with no punctuation runs about 10% faster, and a new line
 adds no pause.
 
+**Authored silences inside a line.** `[pause]` markers in a line's `text` place an
+exact silence where you write it: `[pause]` alone is 350 ms, `[pause 500]` and
+`[pause 500ms]` are 500 ms, `[pause 0.5s]` is half a second (clamped at 10 000 ms;
+adjacent markers sum; a leading marker silences before the first word; any other
+`[...]` text is spoken as written). Each stretch between markers is synthesised —
+and stretched, when a `tempo` applies — on its own, so an authored silence keeps
+its exact length whatever the tempo; and it stacks **on top of** the engine's own
+punctuation pause inside a stretch. A trailing marker adds to the line's
+`pause_after_ms`. There is no whole-line duration target to combine with markers:
+the synthesizer port cannot mean one, and invented semantics would stretch the
+silences you authored.
+
+```yaml
+  - voice: narrador-terror
+    text: "La puerta se abrió sola [pause 500ms] y nadie respiraba."
+```
+
 A line carries `text:` to be synthesised, or `source:` to be **acted**: the
 recording is converted to the line's voice and keeps its own performance
 (`emotion`/`speed` are ignored there). One script can mix both:

@@ -19,6 +19,7 @@ from ..domain.models import (
     FragmentsResult,
     RenderResult,
 )
+from ..domain.script import has_pause_marker, parse_pause_spans
 from .ports import (
     AudioAssembler,
     CatalogRepository,
@@ -68,6 +69,15 @@ class DialogueService:
         set its own: the rendered audio is time-stretched, pitch kept.
 
         A line with ``text`` is synthesised with its ``emotion`` and ``speed``.
+        ``[pause]`` markers inside ``text`` (see ``domain.script``) split the
+        line into spans that are synthesised — and tempo-stretched — one by
+        one and stitched with the authored silences exact: a stretch never
+        touches an authored silence, and an authored silence stacks ON TOP of
+        whatever pause the engine itself makes at punctuation inside a span.
+        A trailing marker adds to the line's ``pause_after_ms``. There is no
+        whole-line duration target in the synthesizer port, and none is
+        invented here: combining markers with a whole-line duration would
+        stretch the silences too, so the port is honoured per span only.
         A line with ``source`` is **acted**: the take is converted to the line's
         voice with the timbre converter, and its ``emotion``/``speed`` are
         ignored because the performance already lives in the recording. The
@@ -140,6 +150,7 @@ class DialogueService:
         pieces: list[tuple[Path, float, int]] = []
         for index, line in enumerate(dialogue.lines):
             line_path = tmp_dir / f"line-{index:04d}.wav"
+            pause_after_ms = line.pause_after_ms
             if line.source is not None:
                 assert self._timbre is not None  # guarded above
                 self._timbre.timbre(
@@ -150,25 +161,77 @@ class DialogueService:
                 duration = _wav_duration(line_path)
             else:
                 assert line.text is not None  # guaranteed by Line validation
-                duration = self._synth.synthesize(
-                    text=line.text,
-                    voice=voices[line.voice],
-                    emotion=line.emotion,
-                    speed=line.speed,
-                    out_path=line_path,
-                )
-                if abs(wanted[index] - 1.0) > 1e-6:
-                    assert self._stretcher is not None  # guarded above
-                    stretched = tmp_dir / f"line-{index:04d}.tempo.wav"
-                    duration = self._stretcher.stretch(line_path, stretched, wanted[index])
-                    line_path = stretched
+                if has_pause_marker(line.text):
+                    line_path, duration, pause_after_ms = self._render_spans(
+                        line, voices[line.voice], line_path, tmp_dir, index, wanted[index]
+                    )
+                else:
+                    duration = self._synth.synthesize(
+                        text=line.text,
+                        voice=voices[line.voice],
+                        emotion=line.emotion,
+                        speed=line.speed,
+                        out_path=line_path,
+                    )
+                    if abs(wanted[index] - 1.0) > 1e-6:
+                        assert self._stretcher is not None  # guarded above
+                        stretched = tmp_dir / f"line-{index:04d}.tempo.wav"
+                        duration = self._stretcher.stretch(line_path, stretched, wanted[index])
+                        line_path = stretched
             if not line_path.exists() or duration <= 0:
                 raise RenderFailed(
                     f"line {index} produced no audio for voice {line.voice}"
                 )
-            pieces.append((line_path, duration, line.pause_after_ms))
+            pieces.append((line_path, duration, pause_after_ms))
 
         return pieces
+
+    def _render_spans(
+        self, line, voice, line_path: Path, tmp_dir: Path, index: int, tempo: float
+    ) -> tuple[Path, float, int]:
+        """Synthesise one marked line span by span and stitch it into ``line_path``.
+
+        Each non-empty span goes through the synthesizer (and the stretcher,
+        when a tempo applies) exactly as an unmarked line would; the authored
+        silence after it travels as the segment's ``pause_ms``, so tempo is
+        applied BEFORE stitching and a stretch can never eat a silence. An
+        empty span (a leading marker, or a line that is only a marker) becomes
+        a silent wav of exactly its pause. The last span's trailing marker is
+        not baked into the line — the assembler would drop a final pause — so
+        it stacks onto the line's own ``pause_after_ms`` instead.
+        """
+
+        spans = parse_pause_spans(line.text or "")
+        segments: list[tuple[Path, int]] = []
+        for span_index, span in enumerate(spans):
+            span_path = tmp_dir / f"line-{index:04d}-span-{span_index:02d}.wav"
+            if span.text:
+                duration = self._synth.synthesize(
+                    text=span.text,
+                    voice=voice,
+                    emotion=line.emotion,
+                    speed=line.speed,
+                    out_path=span_path,
+                )
+                if abs(tempo - 1.0) > 1e-6:
+                    assert self._stretcher is not None  # guarded in _render_lines
+                    stretched = tmp_dir / f"line-{index:04d}-span-{span_index:02d}.tempo.wav"
+                    duration = self._stretcher.stretch(span_path, stretched, tempo)
+                    span_path = stretched
+                if not span_path.exists() or duration <= 0:
+                    raise RenderFailed(
+                        f"line {index} produced no audio for voice {line.voice}"
+                    )
+                segments.append((span_path, span.pause_after_ms))
+            else:
+                _write_silence(span_path, span.pause_after_ms)
+                segments.append((span_path, 0))
+
+        trailing_ms = segments[-1][1] if spans[-1].text else 0
+        if trailing_ms:
+            segments[-1] = (segments[-1][0], 0)
+        _, duration = self._assembler.assemble(segments, line_path, None)
+        return line_path, duration, line.pause_after_ms + trailing_ms
 
     def render_fragments(
         self,
@@ -328,6 +391,21 @@ class DialogueService:
                 )
             )
         return results
+
+
+def _write_silence(path: Path, pause_ms: int, sample_rate: int = 44_100) -> None:
+    """A silent wav of (at least) ``pause_ms``: the leading-marker segment.
+
+    The assembler inserts a pause only *after* a segment, so a silence that
+    must precede the first word has to be a segment of its own.
+    """
+
+    frames = max(1, round(sample_rate * pause_ms / 1000))
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(sample_rate)
+        handle.writeframes(b"\x00\x00" * frames)
 
 
 def _wav_duration(path: Path) -> float:

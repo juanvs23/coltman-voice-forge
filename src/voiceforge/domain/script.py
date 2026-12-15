@@ -12,6 +12,7 @@ marker is the script header, which may only carry global keys (``title``).
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -21,6 +22,79 @@ from .errors import ValidationError
 from .models import Chapter, Dialogue, Emotion, EmotionAxis, Line
 
 CHAPTER_MARKER = re.compile(r"^\s*##\s*chapter\b\s*:?\s*(.*)$", re.IGNORECASE)
+
+# ── [pause] intra-line markers ──────────────────────────────────────────
+# A synthesised line may carry authored silences inside its text: ``[pause]``
+# (bare = 350 ms), ``[pause 500]`` (bare number = milliseconds),
+# ``[pause 500ms]`` and ``[pause 0.5s]``. Each value is clamped to 10 000 ms.
+# Adjacent markers sum into one pause. A leading marker yields an empty first
+# span whose pause is the silence before the first word. Any other bracketed
+# text — including a malformed amount such as ``[pause soon]`` — is not a
+# marker and passes through as ordinary text: nothing is silently swallowed.
+
+DEFAULT_PAUSE_MS = 350
+MAX_PAUSE_MS = 10_000
+
+_PAUSE_TAG = re.compile(
+    r"\[\s*pause(?:\s*(\d+(?:\.\d+)?)\s*(ms|s)?)?\s*\]",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class PauseSpan:
+    """One stretch of a line's text and the silence authored after it."""
+
+    text: str
+    pause_after_ms: int = 0
+
+
+def _marker_pause_ms(match: re.Match) -> int:
+    amount, unit = match.group(1), match.group(2)
+    if amount is None:
+        return DEFAULT_PAUSE_MS
+    value = float(amount) * (1_000 if unit and unit.lower() == "s" else 1)
+    return max(0, min(MAX_PAUSE_MS, round(value)))
+
+
+def has_pause_marker(text: str) -> bool:
+    return _PAUSE_TAG.search(text) is not None
+
+
+def parse_pause_spans(text: str) -> tuple[PauseSpan, ...]:
+    """Split ``text`` on ``[pause]`` markers into ``(text, pause_after_ms)`` spans.
+
+    Adjacent markers (with only whitespace between them) sum onto the span
+    before them. The final span may carry the trailing marker's pause; the
+    caller decides how that stacks with the line's own ``pause_after_ms``.
+    Text without markers returns one span holding the stripped text.
+    """
+
+    spans: list[PauseSpan] = []
+    buffer = ""
+    pending_ms = 0
+    marker_pending = False
+    pos = 0
+    for match in _PAUSE_TAG.finditer(text):
+        chunk = text[pos : match.start()]
+        if chunk.strip():
+            if marker_pending:
+                spans.append(PauseSpan(buffer.strip(), pending_ms))
+                buffer, pending_ms, marker_pending = "", 0, False
+            buffer = chunk
+        elif buffer.strip():
+            buffer += chunk
+        pending_ms += _marker_pause_ms(match)
+        marker_pending = True
+        pos = match.end()
+    tail = text[pos:]
+    if tail.strip():
+        if marker_pending:
+            spans.append(PauseSpan(buffer.strip(), pending_ms))
+            buffer, pending_ms = "", 0
+        buffer = tail
+    spans.append(PauseSpan(buffer.strip(), pending_ms))
+    return tuple(spans)
 
 
 def _emotion(raw: Any) -> Emotion:

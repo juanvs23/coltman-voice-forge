@@ -158,6 +158,10 @@ class Line:
     ignored, because the interpretation already lives in the take; the take is
     converted, never re-read. ``pause_after_ms`` applies to both.
 
+    ``text`` may carry ``[pause]`` markers (see ``domain.script``): authored
+    silences inside the line. They apply to synthesised lines only, like
+    ``emotion`` and ``speed``.
+
     ``tempo`` is the one control that really changes the speaking rate: the
     rendered line is time-stretched afterwards, keeping its pitch (``0.8`` is a
     quarter slower). ``speed`` only asks the model for "slow" or "fast" in words
