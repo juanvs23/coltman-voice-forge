@@ -1,0 +1,7 @@
+title: pause marker smoke
+lines:
+  - voice: narrador-terror
+    # No punctuation inside either span, so the interior silence measured in
+    # the fragment is the authored [pause 500ms] plus the engine wav padding.
+    text: "Al principio todo estaba quieto [pause 500ms] y después se oyó un golpe seco"
+    pause_after_ms: 350

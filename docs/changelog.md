@@ -13,7 +13,10 @@
   `[(wav, pause_ms)]` list; a trailing marker stacks onto `pause_after_ms`.
   Authored silence stacks on top of the engine's punctuation pauses, and there is
   no whole-line duration target: the port cannot mean one per span, so none is
-  invented. Acted (`source:`) lines are untouched.
+  invented. Acted (`source:`) lines are untouched. Real-line smoke (fragments
+  path, default engine): the authored 500 ms landed exactly between the span
+  wavs (raw interior silence is longer — the engine pads its span wavs);
+  evidence record in `tests/e2e/pause-marker/`.
 - **A registered candidate carries its preview text as `ref_transcript`.**
   `register_candidate` (and therefore `design`) copies the brief's `preview_text`
   — the words the clip was generated saying — into the catalog entry's
