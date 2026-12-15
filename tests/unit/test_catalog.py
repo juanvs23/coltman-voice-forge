@@ -38,6 +38,20 @@ def test_design_rejects_out_of_range_pick(catalog_service):
         catalog_service.design(VoiceBrief(description="a", candidates=2), slug="voz", pick=5)
 
 
+def test_registered_candidate_carries_the_preview_text_as_its_transcript(catalog_service):
+    preview = "La casa llevaba veinte años vacía."
+    brief = VoiceBrief(description="narrador grave", preview_text=preview)
+    voice, _ = catalog_service.design(brief, slug="narrador", name="Narrador")
+
+    assert voice.ref_transcript == preview
+    assert catalog_service.get("narrador").ref_transcript == preview, "it persists in voice.json"
+
+
+def test_a_candidate_without_preview_text_has_no_transcript(catalog_service):
+    voice, _ = catalog_service.design(VoiceBrief(description="narrador grave"), slug="narrador")
+    assert voice.ref_transcript is None
+
+
 def test_register_external_clip_is_imported(catalog_service):
     voice = catalog_service.register(
         b"RIFF-external", slug="clon", name="Clon", transcript="hola"

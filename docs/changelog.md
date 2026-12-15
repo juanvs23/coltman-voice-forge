@@ -14,6 +14,12 @@
   Authored silence stacks on top of the engine's punctuation pauses, and there is
   no whole-line duration target: the port cannot mean one per span, so none is
   invented. Acted (`source:`) lines are untouched.
+- **A registered candidate carries its preview text as `ref_transcript`.**
+  `register_candidate` (and therefore `design`) copies the brief's `preview_text`
+  — the words the clip was generated saying — into the catalog entry's
+  `ref_transcript`, so transcript-aware cloning hosts (the qwen host switches mode
+  on its presence; the planned IndexTTS host consumes it) get it without a manual
+  `add --transcript`. No preview text, no transcript: unchanged.
 - **Chatterbox as the narrating engine.** `AudiocppChatterboxServer` performs the narration
   through the resident `audio.cpp` server (family `chatterbox`, MIT, 24 kHz native, cloning the
   catalog voice's reference); Ming still designs voices. `VOICEFORGE_SPEECH_ENGINE` is `auto`

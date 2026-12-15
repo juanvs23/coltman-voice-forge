@@ -151,6 +151,10 @@ class CatalogService:
                     **dict(candidate.recipe),
                 },
                 created_at=self._clock(),
+                # The clip speaks the brief's preview text (that is what the
+                # designer was asked to say), so it is the reference transcript:
+                # cloning hosts switch to transcript-aware conditioning on it.
+                ref_transcript=brief.preview_text,
                 tags=tuple(tags),
                 origin="designed",
                 reference_neutral=neutral,
