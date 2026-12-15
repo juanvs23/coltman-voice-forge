@@ -195,6 +195,44 @@ def test_low_vram_follows_the_loaded_model(tmp_path) -> None:
     host.warm(["speech"])
     assert host.status()["low_vram"] is True
     assert host.status()["models"] == {"speech": True}
+    assert host.status()["full_line_max_chars"] == host_mod.FULL_LINE_MAX_CHARS
+
+
+class RecordingModel(FakeModel):
+    """Records the low_vram flag as seen DURING infer (the upstream
+    >40-char segmentation switch), then restores the class default."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.low_vram_seen: list[bool] = []
+
+    def infer(self, **kwargs):
+        self.low_vram_seen.append(bool(self.low_vram))
+        super().infer(**kwargs)
+
+
+def test_short_line_renders_full_line_and_restores_low_vram(tmp_path) -> None:
+    # >40 chars (upstream would segment) but <= FULL_LINE_MAX_CHARS:
+    # one full-line inference, flag restored for the next caller.
+    model = RecordingModel()
+    host = host_mod.Host(loader=lambda: model, device="cpu")
+    text = "Escuchen bien: en lo alto de la torre colgaba una campana. Y aun así, sonaba cada noche sobre el valle."
+    assert 40 < len(text) <= host_mod.FULL_LINE_MAX_CHARS
+    host.synthesize(_payload(tmp_path, text=text))
+    assert model.low_vram_seen == [False], "the line must render without the segment split"
+    assert model.low_vram is True, "low_vram is restored after the call"
+
+
+def test_long_line_keeps_upstream_low_vram_segmentation(tmp_path) -> None:
+    # Beyond the measured full-line budget the upstream segmentation
+    # stays in force — the host never silently risks the OOM it guards.
+    model = RecordingModel()
+    host = host_mod.Host(loader=lambda: model, device="cpu")
+    text = "Escuchen bien: " + "en lo alto de la torre colgaba una campana antigua. " * 6
+    assert len(text) > host_mod.FULL_LINE_MAX_CHARS
+    host.synthesize(_payload(tmp_path, text=text))
+    assert model.low_vram_seen == [True]
+    assert model.low_vram is True
 
 
 # ── HTTP layer ───────────────────────────────────────────────────────────

@@ -48,7 +48,17 @@ Engine translation (measured in the channel-studio prototype, 2026-12):
 * low-VRAM mode (total VRAM < 10 GB, upstream's own rule) splits text
   longer than 40 chars at punctuation and joins segments with 200 ms
   silences; that segmentation is observable in pause structure, so
-  `/health` reports it. It is kept, not worked around.
+  `/health` reports it. Measured on this 8 GB card (2026-12-15,
+  channel-studio `music-voice-fixes-v4` T1/T2): the v3 episode takes
+  carried 21 such joins — every segment rendered and prosody-reset
+  independently, its tail pad plus the inserted 200 ms inflating
+  mid-sentence pauses to 0.4-1.9 s (the operator's "voice sounds cut"),
+  while full-line inference of the longest line (146 chars) peaked at
+  6982 MiB sampled total. So for texts up to `FULL_LINE_MAX_CHARS` the
+  host renders the line in one inference (`low_vram` cleared for the
+  call, restored after); longer texts keep upstream segmentation.
+  Upstream's own 120-token segment budget still guards very long
+  inputs on the non-low-VRAM path.
 * there is no seed argument in the API; like the prototype, the caller sets
   the torch seed (1986) before each inference for reproducibility.
 
@@ -83,6 +93,13 @@ SAMPLE_RATE = 22050
 MIN_VRAM_GB = 6.0
 LANGUAGES = ["es", "en", "zh", "ja", "yue", "ko"]
 SEED = 1986
+# Lines up to this many characters render in ONE inference even on a
+# low-VRAM card (see module docstring): measured peak 6982 MiB sampled
+# total for a 146-char line on the 8 GB RTX 4060 Laptop, and a 285-char
+# synthetic line still fit — but that length re-enters upstream's
+# 120-token segmentation, so the threshold stays at roughly twice the
+# longest measured episode line, well below token-split territory.
+FULL_LINE_MAX_CHARS = 240
 
 AXIS_ORDER = (
     "happy", "angry", "sad", "afraid",
@@ -322,7 +339,21 @@ class Host:
         with self._lock:
             model = self._load()
             _seed_everything()
-            model.infer(**kwargs)
+            # Full-line rendering for ordinary narration lines (see the
+            # measured note at FULL_LINE_MAX_CHARS): clearing low_vram
+            # for this call only keeps upstream's >40-char punctuation
+            # segmentation — and its prosody resets — out of the take.
+            restore_low_vram = bool(
+                getattr(model, "low_vram", False)
+                and len(checked["text"]) <= FULL_LINE_MAX_CHARS
+            )
+            if restore_low_vram:
+                model.low_vram = False
+            try:
+                model.infer(**kwargs)
+            finally:
+                if restore_low_vram:
+                    model.low_vram = True
         if not out_path.is_file():
             raise RuntimeError(f"the engine produced no audio at {out_path}")
         duration, rate = _wav_info(out_path)
@@ -362,6 +393,7 @@ class Host:
             "min_vram_gb": MIN_VRAM_GB,
             "languages": list(LANGUAGES),
             "low_vram": low_vram,
+            "full_line_max_chars": FULL_LINE_MAX_CHARS,
             "vram_free_gb": vram_free_gb,
         }
 

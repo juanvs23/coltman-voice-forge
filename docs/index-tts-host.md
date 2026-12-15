@@ -60,6 +60,7 @@ failure, so the client can tell "you sent nonsense" from "the engine broke".
   "min_vram_gb": 6.0,
   "languages": ["es", "en", "zh", "ja", "yue", "ko"],
   "low_vram": true,
+  "full_line_max_chars": 240,
   "vram_free_gb": 1.25
 }
 ```
@@ -73,6 +74,13 @@ desktop baseline), so `min_vram_gb` is an **advisory floor of 6.0** —
 40 chars at punctuation and joins with 200 ms silences when total VRAM is
 under 10 GB); the host must report it, because segmentation is observable in
 pause structure. `vram_free_gb` is self-reported via torch at health time.
+`full_line_max_chars` (240) bounds the measured exception to that
+segmentation: on this 8 GB card a full-line render of the longest episode
+line (146 chars) peaked at 6982 MiB sampled total (channel-studio
+`music-voice-fixes-v4` T1/T2, 2026-12-15), so texts up to the bound render
+in one inference with `low_vram` cleared for the call only; longer texts
+keep upstream segmentation. The bound stays well below upstream's
+120-token segment budget, which still guards very long inputs.
 
 ### `/synthesize` field allowlist
 
