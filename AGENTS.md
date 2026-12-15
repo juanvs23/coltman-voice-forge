@@ -39,10 +39,14 @@
 anything. A model name appearing inside `domain/` or `application/` is a bug.
 
 ## Licensing policy (non-negotiable)
-The whole stack is **Apache-2.0 / MIT only**. Models under custom licenses
-(bilibili's IndexTTS, CC-BY-NC, OpenRAIL, research-only weights) are out of
-bounds, regardless of quality. Before adding a model, check the license field
-on its model card and record it in `docs/roadmap.md`.
+The code is **Apache-2.0**; the default runtime models are **MIT**. Models under
+custom licenses are out of bounds (CC-BY-NC, OpenRAIL, research-only weights),
+regardless of quality — with **one documented operator exception**:
+IndexTTS-2.5 (bilibili Model Use License: free below 100M MAU / RMB 1B revenue,
+LICENSE retained in `models/IndexTTS-2.5/` with the weights) is adopted for
+narration under the two-engine decision (Ming creates, IndexTTS narrates).
+Record: `docs/models-tested.md`. Before adding any other model, check the
+license field on its model card and record it in `docs/roadmap.md`.
 
 ## Neutral reference (non-negotiable)
 A catalog voice is a **neutral identity**; emotion belongs to each line. The

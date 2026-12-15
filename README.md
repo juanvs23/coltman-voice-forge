@@ -11,7 +11,10 @@ Two rules are enforced by the code, not by convention: **one instance only**
 (a second `up` fails, the host holds an OS lock) and **one job at a time**
 (every model call goes through a FIFO; extra requests wait in order).
 
-Everything is **Apache-2.0 / MIT**: custom-licensed weights are out of scope.
+The code is **Apache-2.0** and the default runtime models are **MIT**. One documented
+exception: IndexTTS-2.5 (bilibili licence) is adopted for narration pending its HTTP
+host — see [Which model does it use?](#which-model-does-it-use) and
+[`docs/models-tested.md`](docs/models-tested.md) for the full record.
 
 ## Why this exists
 
@@ -214,10 +217,18 @@ Every `voice.json` records the model, the task and the recipe (seed, instruct)
 that produced the reference clip, so a voice's provenance never depends on
 memory.
 
-**Why these and not others.** The project is Apache-2.0/MIT only: IndexTTS-2.5
-(bilibili licence), `seed_vc` (GPL-3.0) and `vevo2` (CC-BY-NC-ND) are excluded
-regardless of quality. The optional `qwen` adapter speaks to Qwen3-TTS through a
-Python host, but it needs torch and is not the default.
+**Why these and not others.** The operator's two-engine decision — Ming creates
+voices, **IndexTTS-2.5 narrates** — supersedes the earlier Apache/MIT-only admission
+rule for that one model: its bilibili licence is free below 100M MAU / RMB 1B revenue
+(thresholds inapplicable at operator scale, LICENSE retained with the weights in
+`models/IndexTTS-2.5/`). Its HTTP host is still spec-only
+([`docs/index-tts-host.md`](docs/index-tts-host.md); the tested client mapping exists,
+`voice-forge doctor` reports the engine `planned`), so until it is wired Chatterbox
+remains the narrator above. `seed_vc` (GPL-3.0) and `vevo2` (CC-BY-NC-ND) remain
+excluded. The optional `qwen` adapter speaks to Qwen3-TTS through a Python host — the
+precedent the IndexTTS host spec follows — but it needs torch and is not the default.
+The honest per-model record (including Ming narration rejected by ear, CosyVoice3 and
+the deleted Zonos3/F5) is [`docs/models-tested.md`](docs/models-tested.md).
 
 ## Requirements
 
@@ -257,6 +268,9 @@ Docs: [`docs/context.md`](docs/context.md) ·
 ## License
 
 The code is **Apache-2.0** (see [`LICENSE`](LICENSE)). The models keep their own
-licenses — Ming-3.0 and tone-color-vc are MIT — and the catalog records which
+licenses — Ming-3.0 and tone-color-vc are MIT; IndexTTS-2.5 (adopted for narration,
+host pending) is under the bilibili Model Use License, whose text is retained at
+`models/IndexTTS-2.5/LICENSE` with the weights (see
+[`docs/models-tested.md`](docs/models-tested.md)) — and the catalog records which
 model produced each voice, so provenance is never lost. Your voices are yours:
 the catalog is operator data, never part of this repository.

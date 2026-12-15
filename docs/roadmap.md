@@ -5,16 +5,19 @@
 > debt schedule. Update the Next Step on every completed work unit.
 
 ## Next step
-**Push, then P8 — Narration on Chatterbox, checked.** The 2026-12-08 work is committed locally (seven
-commits, `1f92109` to `3cca7d6`) and waits for the operator's order to push. Delivered: `render --fragments
-[--trim]` and `join` (exact silences, `--rate`), a constant-gain and true-peak-limiter master (default
--18 LUFS), Chatterbox as the narrating engine (`VOICEFORGE_SPEECH_ENGINE`) and `verify-lines`. Open, in
-order: (1) words/min per line in the fragments manifest, so a delivery can be checked against a pace band;
-(2) `verify-lines` as an option of `render --fragments` that re-renders a cut line with another seed (the
-`SpeechSynthesizer` port has no seed argument yet); (3) an emotion path for Chatterbox that the ear
-accepts (its `exaggeration` mapping is an unheard heuristic); (4) engines untried: Qwen3-TTS VoiceDesign,
-VoxCPM2, dots.tts, FireRedTTS3 (all Apache-2.0); (5) P7 (operational polish: `dist/` pruning, CI) is
-still pending. Zonos3 and CosyVoice3 weights are on disk and rejected by ear.
+**IndexTTS-2.5 host implementation — gated on the operator's go.** Spec:
+[`index-tts-host.md`](index-tts-host.md); client mapping and `doctor` table landed
+2026-12-14 with `[pause]` intra-line markers, `ref_transcript` at registration and
+the tested-models record ([`models-tested.md`](models-tested.md)). Until the host is
+wired, Chatterbox narrates and IndexTTS stays `planned` in `doctor`. Still open
+after that, in order: (1) words/min per line in the fragments manifest, so a delivery
+can be checked against a pace band; (2) `verify-lines` as an option of
+`render --fragments` that re-renders a cut line with another seed (the
+`SpeechSynthesizer` port has no seed argument yet); (3) an emotion path for Chatterbox
+that the ear accepts (its `exaggeration` mapping is an unheard heuristic) — moot once
+IndexTTS narrates; (4) engines untried: Qwen3-TTS VoiceDesign, VoxCPM2, dots.tts,
+FireRedTTS3; (5) P7 (operational polish: `dist/` pruning, CI) still pending. Zonos3
+(deleted) and CosyVoice3 (unwired) are rejected by ear — see `models-tested.md`.
 
 ## Snapshot (2026-11-23)
 
@@ -29,15 +32,18 @@ still pending. Zonos3 and CosyVoice3 weights are on disk and rejected by ear.
 | Speed | ✅ 2.5 s of model work for a two-line render (CUDA, resident server, warm); 6.4 s end to end including CLI startup and assembly (2026-11-23) · timbre conversion 1.0 s for a 10.17 s clip · 3.2 s for a mixed two-line render (one acted, 10.2 s take) |
 | Interfaces | CLI · REST API · Gradio console at `/ui` · MCP tools over stdio |
 | Tests | 324, no GPU or models required |
-| Licences | Apache-2.0 / MIT across runtime, models and dependencies |
+| Licences | Apache-2.0 code; MIT runtime models; IndexTTS-2.5 exception (bilibili, adopted for narration, host pending) — `docs/models-tested.md` |
 | Disk | `dist/` 1.1 GB after pruning (runtime 476 MB + sources 369 MB); the object tree (~9.7 GB) is recreated on demand by `runtime build --force` · TTS model 1.7 GB · VC model 63 MB · catalog is user data |
 
 ## Principles (do not renegotiate per feature)
 
 1. **The core owns nothing external.** `domain/` and `application/` never name a
    model, an HTTP client or a process. Adapters are replaceable by design.
-2. **Apache-2.0 / MIT only.** Custom, copyleft and research-only weights are out,
-   regardless of quality.
+2. **Apache-2.0 code, MIT models by default; one documented exception.** IndexTTS-2.5
+   (bilibili licence, thresholds inapplicable at operator scale, LICENSE retained with
+   the weights) is adopted for narration under the two-engine decision. All other
+   custom, copyleft and research-only weights are out, regardless of quality.
+   Record: [`models-tested.md`](models-tested.md).
 3. **One instance, one job.** A second `up` fails; work queues in FIFO.
 4. **A voice is a neutral identity.** Emotion belongs to each line. The rule
    gates storage, never audition.
@@ -311,6 +317,7 @@ No open debt contracts.
 | Date | Decision |
 |---|---|
 | 2026-11-20 | Apache/MIT only; IndexTTS excluded by licence |
+| 2026-12-14 | Two-engine end state supersedes the row above for one model: Ming creates voices, IndexTTS-2.5 narrates (bilibili exception documented in `docs/models-tested.md`; host spec-only in `docs/index-tts-host.md`, mapping implemented) |
 | 2026-11-20 | One instance, one job: reject a second `up`, queue the rest |
 | 2026-11-20 | Identity is the clip, not the prompt; `ref_sha256` + `verify` |
 | 2026-11-20 | Catalog is user data; no backup/migrate/prune features |

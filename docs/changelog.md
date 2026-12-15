@@ -57,6 +57,18 @@
   that the language was not reaching the engine.
 
 ### Changed
+- **Licence record corrected: IndexTTS-2.5 adopted for narration (exception).** The
+  operator's two-engine decision (Ming creates voices, IndexTTS-2.5 narrates)
+  supersedes the blanket Apache/MIT-only admission stated in older entries. New
+  [`docs/models-tested.md`](models-tested.md) records every model tried or
+  researched with its status and why — Ming narration rejected by ear (kept for
+  creation), Chatterbox current default at a fixed ~192–198 wpm (upstream retired,
+  to be superseded once the IndexTTS host is wired), CosyVoice3-GGUF measured
+  mel-resize speed only with L3 seed truncation (unwired), Zonos3 and F5-Spanish
+  rejected and deleted, Qwen as host precedent — and documents the bilibili
+  exception (free below 100M MAU / RMB 1B revenue; LICENSE retained in
+  `models/IndexTTS-2.5/`). README, `docs/architecture.md`, `docs/context.md`,
+  `docs/roadmap.md` and AGENTS.md no longer state that IndexTTS is excluded.
 - **The master is a constant gain and a true-peak limiter, not `loudnorm`.** The operator heard the
   mastered file as dirty. Measured on Chatterbox with the operator's voice: the raw output is -33.4
   LUFS with a 22 dB crest, so reaching -15.5 LUFS with `loudnorm` squashed 8 dB of peaks (crest 14 dB);
