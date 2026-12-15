@@ -3,6 +3,21 @@
 ## [Unreleased]
 
 ### Added
+- **IndexTTS-2.5 HTTP host wired.** `engines/index_tts_host.py` (qwen
+  precedent, stdlib HTTP side, flock singleton, lazy load, bf16 CUDA with
+  honest CPU fallback) + `IndexTTSHttpEngine` adapter mapping domain
+  emotion/speed through `index_tts_mapping`, one supervisor respawn per
+  wedged job (400s never respawn), design refused (Ming creates voices).
+  Selection: `VOICEFORGE_ADAPTER=indextts` or
+  `VOICEFORGE_SPEECH_ENGINE=indextts` (`index-tts` alias); `auto` unchanged.
+  `/synthesize` rejects unknown keys and out-of-range values with a loud
+  400. Measured first run: QwenEmotion (`emo_text`) loaded by default OOM'd
+  at inference on the 8 GB card, so it is opt-in
+  (`VF_INDEXTTS_USE_QWEN_EMO=1`); with it off, `emo_text` is a loud 400.
+  Smoke (`tests/e2e/index-tts-smoke/`): one Spanish line via
+  `render --fragments` cloning a catalog voice — 22050 Hz non-silent,
+  faster-whisper coverage 92 % token-exact, VRAM peak 6980 MiB used total.
+  `doctor` now reports indextts `available` (host-script based).
 - **`[pause]` intra-line markers.** A synthesised line's `text` may carry authored
   silences: `[pause]` (350 ms), `[pause 500]`/`[pause 500ms]` (milliseconds),
   `[pause 0.5s]`, clamped at 10 000 ms, adjacent markers summing, a leading marker

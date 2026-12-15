@@ -100,19 +100,27 @@ engines:
 
   - id: indextts
     role: speech
-    display_name: IndexTTS-2.5 (planned HTTP host)
+    display_name: IndexTTS-2.5 (HTTP host)
     model_env: VOICEFORGE_INDEXTTS_MODEL
     model_default: models/IndexTTS-2.5
+    host_script: engines/index_tts_host.py
     min_vram_gb: 6.0
     supports_emotion: true
     supports_cloning: true
-    isolation: http-host-planned
-    status: planned
+    isolation: http-host
     install_hint: >-
-      Adopted for narration; the HTTP host is spec-only today
-      (docs/index-tts-host.md) and the client mapping is implemented. Weights
-      under models/IndexTTS-2.5 do NOT make it available: never reported as
-      such until the host exists and is wired.
+      Adopted for narration; the HTTP host is wired (docs/index-tts-host.md,
+      smoke: tests/e2e/index-tts-smoke/). Needs the local engine venv
+      (engines/index-tts/venv, torch) and the upstream clone
+      (engines/index-tts/index-tts), plus weights under models/IndexTTS-2.5.
+      VOICEFORGE_ADAPTER=indextts (or VOICEFORGE_SPEECH_ENGINE=indextts)
+      selects it; speech only — Ming still designs voices. Doctor reports
+      availability from the host script, never from weights alone.
     setup_snippet: |
-      # Planned, not runnable yet. Spec: docs/index-tts-host.md
-      # Future shape: VOICEFORGE_ADAPTER=indextts uv run voice-forge up
+      # Clone upstream IndexTTS into engines/index-tts/index-tts, build
+      # engines/index-tts/venv (torch 2.8.0+cu128), put weights (with the
+      # bilibili LICENSE) in models/IndexTTS-2.5, then:
+      VOICEFORGE_ADAPTER=indextts uv run voice-forge up
+      VOICEFORGE_ADAPTER=indextts uv run voice-forge warm
+      VOICEFORGE_ADAPTER=indextts uv run voice-forge render SCRIPT --out OUT --fragments
+      VOICEFORGE_ADAPTER=indextts uv run voice-forge down

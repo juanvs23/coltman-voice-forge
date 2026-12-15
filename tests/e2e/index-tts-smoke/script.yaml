@@ -1,0 +1,9 @@
+title: indextts smoke
+lines:
+  - voice: storyteller-grave
+    text: "La casa llevaba veinte años vacía, y aun así alguien cerró la puerta."
+    emotion:
+      sad: 0.5
+      intensity: 0.4
+    speed: 0.85
+    pause_after_ms: 350

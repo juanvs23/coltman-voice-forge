@@ -1,9 +1,11 @@
 """``voice-forge doctor``: the engines table read honestly.
 
-The pinned truths: planned/unwired engines are never "available" (IndexTTS
-weights on disk change nothing), VRAM floors are advisory, a missing model
-says where and how to get it, and the would-be narrator is the existing
-``narrator_engine`` selection read aloud — never a second selection logic.
+The pinned truths: unwired engines are never "available" (weights on disk
+change nothing), an HTTP host's availability turns on its host script
+(IndexTTS since its host landed — weights alone still prove nothing), VRAM
+floors are advisory, a missing model says where and how to get it, and the
+would-be narrator is the existing ``narrator_engine`` selection read aloud —
+never a second selection logic.
 """
 
 from __future__ import annotations
@@ -78,14 +80,21 @@ def test_an_env_override_wins_over_the_default(tmp_path) -> None:
     assert "via $VOICEFORGE_MODEL" in status["reason"]
 
 
-def test_indextts_is_planned_even_with_weights_on_disk(tmp_path) -> None:
+def test_indextts_availability_is_the_host_script_not_the_weights(tmp_path) -> None:
     indextts = {e.id: e for e in load_engines(SHIPPED)}["indextts"]
     weights = tmp_path / "models" / "IndexTTS-2.5"
     weights.mkdir(parents=True)
 
+    # Weights on disk alone fake nothing: without the host script it is missing.
+    missing = engine_status(indextts, tmp_path, environ={})
+    assert missing["status"] == "missing" and not missing["available"]
+
+    script = tmp_path / "engines" / "index_tts_host.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("# host\n")
     status = engine_status(indextts, tmp_path, environ={})
-    assert status["status"] == "planned"
-    assert not status["available"], "weights on disk must never fake availability"
+    assert status["status"] == "available" and status["available"]
+    assert status["isolation"] == "http-host"
     assert "weights present on disk" in status["reason"]
 
 
@@ -147,6 +156,10 @@ def test_the_would_be_narrator_is_the_existing_selection(tmp_path) -> None:
     assert would_be_narrator(explicit) == ("ming", "VOICEFORGE_SPEECH_ENGINE=ming (explicit)")
     hosted = Settings(adapter="qwen")
     assert would_be_narrator(hosted)[0] == "qwen"
+    hosted_index = Settings(adapter="indextts")
+    assert would_be_narrator(hosted_index)[0] == "indextts"
+    spoken_index = Settings(speech_engine="indextts")
+    assert would_be_narrator(spoken_index)[0] == "indextts"
 
 
 def test_a_malformed_table_is_refused(tmp_path) -> None:
@@ -165,5 +178,5 @@ def test_doctor_cli_runs_without_a_container(tmp_path, capsys) -> None:
 
     assert code == 0
     assert "would-be narrator:" in out
-    assert "indextts     planned" in out
+    assert "indextts     available" in out
     assert "cosyvoice3   unwired" in out

@@ -5,19 +5,20 @@
 > debt schedule. Update the Next Step on every completed work unit.
 
 ## Next step
-**IndexTTS-2.5 host implementation — gated on the operator's go.** Spec:
-[`index-tts-host.md`](index-tts-host.md); client mapping and `doctor` table landed
-2026-12-14 with `[pause]` intra-line markers, `ref_transcript` at registration and
-the tested-models record ([`models-tested.md`](models-tested.md)). Until the host is
-wired, Chatterbox narrates and IndexTTS stays `planned` in `doctor`. Still open
-after that, in order: (1) words/min per line in the fragments manifest, so a delivery
-can be checked against a pace band; (2) `verify-lines` as an option of
-`render --fragments` that re-renders a cut line with another seed (the
-`SpeechSynthesizer` port has no seed argument yet); (3) an emotion path for Chatterbox
-that the ear accepts (its `exaggeration` mapping is an unheard heuristic) — moot once
-IndexTTS narrates; (4) engines untried: Qwen3-TTS VoiceDesign, VoxCPM2, dots.tts,
-FireRedTTS3; (5) P7 (operational polish: `dist/` pruning, CI) still pending. Zonos3
-(deleted) and CosyVoice3 (unwired) are rejected by ear — see `models-tested.md`.
+**IndexTTS-2.5 host wired 2026-12-14** (`engines/index_tts_host.py` + adapter,
+smoke `tests/e2e/index-tts-smoke/`; `doctor` reports it `available`). Chatterbox
+remains the `auto` narrator until the operator flips selection to
+`VOICEFORGE_SPEECH_ENGINE=indextts` (watch: measured limits — `emo_text` needs
+the opt-in QwenEmotion model that OOM'd at inference here, and low-VRAM 200 ms
+segment joins). Still open, in order: (1) words/min per line in the fragments
+manifest, so a delivery can be checked against a pace band; (2) `verify-lines`
+as an option of `render --fragments` that re-renders a cut line with another
+seed (the `SpeechSynthesizer` port has no seed argument yet); (3) an emotion
+path for Chatterbox that the ear accepts (its `exaggeration` mapping is an
+unheard heuristic) — moot once IndexTTS narrates; (4) engines untried:
+Qwen3-TTS VoiceDesign, VoxCPM2, dots.tts, FireRedTTS3; (5) P7 (operational
+polish: `dist/` pruning, CI) still pending. Zonos3 (deleted) and CosyVoice3
+(unwired) are rejected by ear — see `models-tested.md`.
 
 ## Snapshot (2026-11-23)
 
@@ -32,7 +33,7 @@ FireRedTTS3; (5) P7 (operational polish: `dist/` pruning, CI) still pending. Zon
 | Speed | ✅ 2.5 s of model work for a two-line render (CUDA, resident server, warm); 6.4 s end to end including CLI startup and assembly (2026-11-23) · timbre conversion 1.0 s for a 10.17 s clip · 3.2 s for a mixed two-line render (one acted, 10.2 s take) |
 | Interfaces | CLI · REST API · Gradio console at `/ui` · MCP tools over stdio |
 | Tests | 324, no GPU or models required |
-| Licences | Apache-2.0 code; MIT runtime models; IndexTTS-2.5 exception (bilibili, adopted for narration, host pending) — `docs/models-tested.md` |
+| Licences | Apache-2.0 code; MIT runtime models; IndexTTS-2.5 exception (bilibili, adopted for narration, host wired) — `docs/models-tested.md` |
 | Disk | `dist/` 1.1 GB after pruning (runtime 476 MB + sources 369 MB); the object tree (~9.7 GB) is recreated on demand by `runtime build --force` · TTS model 1.7 GB · VC model 63 MB · catalog is user data |
 
 ## Principles (do not renegotiate per feature)
@@ -318,6 +319,7 @@ No open debt contracts.
 |---|---|
 | 2026-11-20 | Apache/MIT only; IndexTTS excluded by licence |
 | 2026-12-14 | Two-engine end state supersedes the row above for one model: Ming creates voices, IndexTTS-2.5 narrates (bilibili exception documented in `docs/models-tested.md`; host spec-only in `docs/index-tts-host.md`, mapping implemented) |
+| 2026-12-14 | IndexTTS-2.5 HTTP host wired and smoke-verified (`engines/index_tts_host.py`, `index_tts_http` adapter, `VOICEFORGE_ADAPTER/SPEECH_ENGINE=indextts`); QwenEmotion text path opt-in after a measured inference OOM on 8 GB |
 | 2026-11-20 | One instance, one job: reject a second `up`, queue the rest |
 | 2026-11-20 | Identity is the clip, not the prompt; `ref_sha256` + `verify` |
 | 2026-11-20 | Catalog is user data; no backup/migrate/prune features |

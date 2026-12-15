@@ -86,8 +86,8 @@ removal stays with the operator.
   its own is left alone.
 - **Apache-2.0 code; MIT models by default, one documented exception.**
   IndexTTS-2.5 (bilibili licence, free below 100M MAU / RMB 1B revenue, LICENSE
-  retained with the weights in `models/IndexTTS-2.5/`) is adopted for narration
-  pending its HTTP host. Other custom-licensed weights (CC-BY-NC, GPL,
+  retained with the weights in `models/IndexTTS-2.5/`) is adopted for narration;
+  its HTTP host is wired. Other custom-licensed weights (CC-BY-NC, GPL,
   research-only) stay out of scope. Record: `docs/models-tested.md`.
 
 ## Ownership
@@ -123,11 +123,14 @@ Consequences that are deliberate, not oversights:
   design; `models/tone-color-vc/tone-color-vc-f16.gguf` (tone-color-vc,
   OpenVoiceV2, **MIT**, 63 MB) for timbre conversion. Both trees are gitignored;
   the VC path is overridable with `VOICEFORGE_TIMBRE_MODEL`.
-- Adopted, not yet wired: `models/IndexTTS-2.5/` (bilibili licence, LICENSE
-  retained alongside) for the future narration host — spec in
-  `docs/index-tts-host.md`; `voice-forge doctor` (table: `engines.yaml`) reports
-  it planned and CosyVoice3 as unwired.
-- Alternative adapter only: a model venv with torch (point `VOICEFORGE_ENGINE_PYTHON` at it)
-  (torch + `qwen_tts`), used when `VOICEFORGE_ADAPTER=qwen`.
+- Wired narration host: `models/IndexTTS-2.5/` (bilibili licence, LICENSE
+  retained alongside) behind `engines/index_tts_host.py` (venv
+  `engines/index-tts/venv`, clone `engines/index-tts/index-tts`) — contract in
+  `docs/index-tts-host.md`, smoke in `tests/e2e/index-tts-smoke/`;
+  `voice-forge doctor` (table: `engines.yaml`) reports it available and
+  CosyVoice3 as unwired.
+- Alternative adapters only: a model venv with torch (qwen: point
+  `VOICEFORGE_ENGINE_PYTHON` at it, used when `VOICEFORGE_ADAPTER=qwen`;
+  indextts: `VOICEFORGE_INDEXTTS_PYTHON`, default `engines/index-tts/venv`).
 - Shared weights cache: whatever `HF_HOME` points at (defaults to `~/.cache/huggingface`).
 - `ffmpeg` and `ffprobe` from the system.

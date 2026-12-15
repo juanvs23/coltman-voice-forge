@@ -47,19 +47,22 @@ engine, so agent work stays behind the API's single `SerialQueue`.
 | Port | Contract | Today's adapters |
 |---|---|---|
 | `CatalogRepository` | save / list / get / remove / verify | `fs_catalog.FileCatalog` (one directory per voice) |
-| `VoiceDesigner` | brief → candidates | `audiocpp_cli.AudiocppCli` (`vdes`, **default**) · `HttpEngine` → Qwen host (alternative) |
-| `SpeechSynthesizer` | text + voice + emotion → wav | `audiocpp_cli.AudiocppCli` (`clon` + freeform, **default**) · Qwen host (alternative) |
+| `VoiceDesigner` | brief → candidates | `audiocpp_cli.AudiocppCli` (`vdes`, **default**) · `HttpEngine` → Qwen host (alternative) · IndexTTS host refuses (405; Ming designs) |
+| `SpeechSynthesizer` | text + voice + emotion → wav | `audiocpp_cli.AudiocppCli` (`clon` + freeform, **default**) · Qwen host (alternative) · `index_tts_http.IndexTTSHttpEngine` → IndexTTS-2.5 host |
 | `AudioAssembler` | segments → one mastered file | `FfmpegAssembler` |
 | `VoiceTransformer` | reference + semitones → new reference | `FfmpegTransformer` (pitch/formants) |
 | `TimbreTransformer` | source performance + target reference → new reference | `AudiocppTimbre` (`--task vc` with `tone-color-vc`) |
-| `EngineControl` | up / warm / status / down | `AudiocppControl` (default: `cli` or `server` transport) · `EngineSupervisor` (qwen) |
+| `EngineControl` | up / warm / status / down | `AudiocppControl` (default: `cli` or `server` transport) · `EngineSupervisor` (qwen, indextts) |
 | `JobState` | begin / end / current — cross-process visibility of the running job | `fs_job_state.FileJobState` (`out/active-job.lock` + `out/active-job.json`) |
 
-Two adapter pairs exist today and are selected by `VOICEFORGE_ADAPTER`
-(`audiocpp` | `qwen`). That is the swap this architecture was built for. The
+Three adapter pairs exist today and are selected by `VOICEFORGE_ADAPTER`
+(`audiocpp` | `qwen` | `indextts`), or narration-only by
+`VOICEFORGE_SPEECH_ENGINE=indextts`. That is the swap this architecture was built for. The
 default pair drives `audio.cpp`/Ming-3.0 either as a one-shot CLI or as a
-long-lived local server (`transport=server`); the qwen pair speaks HTTP to the
-optional Python host.
+long-lived local server (`transport=server`); the qwen and indextts pairs speak
+HTTP to Python hosts under `EngineSupervisor`. The indextts pair is speech
+only (design refused loudly), with the wedged-host one-respawn rule in the
+adapter on top of the supervisor's verified kill.
 
 Timbre conversion is deliberately not part of that pair: it is a **one-shot
 process with its own model** (`--task vc --family tone_color_vc`), never loaded
@@ -113,7 +116,9 @@ implemented and tested in `adapters/secondary/index_tts_mapping.py`. Its
 licence is the bilibili Model Use License (free below 100M MAU / RMB 1B
 revenue; the LICENSE copy is retained in the models directory), an explicit
 exception documented in [`docs/models-tested.md`](models-tested.md). The HTTP
-host itself is still spec-only: [`docs/index-tts-host.md`](index-tts-host.md).
+host is wired (`engines/index_tts_host.py` + `adapters/secondary/index_tts_http.py`;
+speech only — design is refused with 405) and smoke-verified 2026-12-14:
+[`docs/index-tts-host.md`](index-tts-host.md), `tests/e2e/index-tts-smoke/`.
 
 ## Runtime bootstrap
 

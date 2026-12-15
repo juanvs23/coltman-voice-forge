@@ -1,11 +1,15 @@
-# IndexTTS host contract — spec (not yet implemented)
+# IndexTTS host contract — implemented
 
-The future HTTP host for IndexTTS-2.5 narration, written against the qwen
-precedent (`engines/qwen_host.py` + `EngineSupervisor` + `HttpEngine`). This
-is a spec: **no host exists yet**, and nothing in voice-forge selects this
-engine today. The client-side mapping it will consume is real and tested
-(`src/voiceforge/adapters/secondary/index_tts_mapping.py`); the host must
-implement this contract when the operator gives the go.
+The HTTP host for IndexTTS-2.5 narration (`engines/index_tts_host.py`),
+written against the qwen precedent (`engines/qwen_host.py` +
+`EngineSupervisor` + `HttpEngine`) and wired through
+`adapters/secondary/index_tts_http.py`. First real smoke: 2026-12-14
+(`tests/e2e/index-tts-smoke/`) — one Spanish line through
+`voice-forge render --fragments`, 22050 Hz non-silent, faster-whisper
+coverage 92 % token-exact (the only miss an accent), VRAM peak 6980 MiB
+used total. Deviations from the original spec, each measured, are noted
+where they land (QwenEmotion opt-in, `out_path` in the allowlist, the
+neutral-vector translation).
 
 Why this host: the operator's two-engine end state — Ming creates a voice,
 IndexTTS-2.5 narrates it with a numeric emotion dial. Licence: the bilibili
@@ -76,7 +80,9 @@ Unknown keys are **rejected loudly** (400, naming them), never ignored: a
 silently dropped field is a direction the operator gave that nobody heard.
 The client mapping (`index_tts_mapping.build_synthesize_fields`) is the only
 producer this spec blesses; its output passes
-`validate_synthesize_payload` unchanged.
+`validate_synthesize_payload` unchanged. The host allowlist is those eight
+fields **plus `out_path`** (the qwen-host rule below) — the one addition to
+the table as originally written.
 
 | Field | Required | Type / range | Meaning |
 |---|---|---|---|
@@ -86,8 +92,17 @@ producer this spec blesses; its output passes
 | `language` | no | string | Voice language label (e.g. `Spanish`). |
 | `emo_vector` | no | 8 numbers, 0..1 | Fixed order `[happy, angry, sad, afraid, disgusted, melancholic, surprised, calm]`; missing axes are 0. |
 | `emo_alpha` | no | number, 0..1 | Global strength of the vector/text emotion (default 0.6). |
-| `emo_text` | no | string | Free-text emotion direction (the engine's text path); used with or instead of the vector. |
+| `emo_text` | no | string | Free-text emotion direction (the engine's text path); used with or instead of the vector. Requires the QwenEmotion model — **opt-in** (`VF_INDEXTTS_USE_QWEN_EMO=1`, off by default: measured inference OOM on the 8 GB card with it loaded, 2026-12-14). With it off, sending `emo_text` is a loud 400. |
+| `out_path` | yes | path string | Where the host writes the wav (qwen-host rule; the client already vetted the path). Not part of the client mapping's eight fields. |
 | `duration_factor` | no | number, 0.5..2.0 | Speaking-rate multiplier on duration (1.0 neutral; the client maps `speed` to `1/speed` and clamps). |
+
+Host-side translation worth knowing (measured upstream): an **all-zero
+`emo_vector` is omitted**, not passed — upstream folds a zero vector into a
+zero emotion embedding, which is not the neutral path the prototype
+measured (`emo_vector=None`). A non-zero vector passes with `emo_alpha`;
+`emo_text` takes precedence and takes the text path. The API has no seed
+knob; the host sets the torch seed (1986) before each inference, as the
+prototype did.
 
 Explicitly **not** in the allowlist: `speed` (mapped client-side; sending it
 is a 400), `seed` (the port carries none), `out_path` rules follow the qwen
@@ -119,22 +134,29 @@ job with the reason, rather than retry-looping against the GPU. An idle
 healthy host is never reaped (no auto-reap default); `down` and the wedge
 path are the only two ways this host dies.
 
-## Lifecycle (once implemented)
+## Lifecycle (implemented)
 
 ```
 VOICEFORGE_ADAPTER=indextts uv run voice-forge up      # spawn, lock, wait for /health
-VOICEFORGE_ADAPTER=indextts uv run voice-forge warm    # load weights
+VOICEFORGE_ADAPTER=indextts uv run voice-forge warm    # load weights (once, lazy before)
 VOICEFORGE_ADAPTER=indextts uv run voice-forge render …  # through the serial queue
 VOICEFORGE_ADAPTER=indextts uv run voice-forge down    # explicit stop, frees VRAM
 ```
 
-These env/adapter names are **proposed by this spec**; until the host lands,
-`VOICEFORGE_ADAPTER=indextts` is unknown and refused, and `doctor` reports
-the engine as planned/unavailable. Weights live at
-`models/IndexTTS-2.5/` (gitignored, like every model), overridable by a
-future `VOICEFORGE_INDEXTTS_MODEL`; the host script would live at
-`engines/index_tts_host.py` and run under its own venv python
-(`VOICEFORGE_INDEXTTS_PYTHON`, defaulting like the qwen precedent).
+Selection tokens: `VOICEFORGE_ADAPTER=indextts` **or**
+`VOICEFORGE_SPEECH_ENGINE=indextts` (`index-tts` accepted as an alias) both
+route narration to this host; `auto` is unchanged, and combining
+`VOICEFORGE_ADAPTER=qwen` with `VOICEFORGE_SPEECH_ENGINE=indextts` is a
+loud refusal. Weights live at `models/IndexTTS-2.5/` (gitignored, like
+every model), overridable by `VOICEFORGE_INDEXTTS_MODEL`; the host script
+is `engines/index_tts_host.py` and runs under its own venv python
+(`VOICEFORGE_INDEXTTS_PYTHON`, defaulting to `engines/index-tts/venv` when
+present, else `python3`). The upstream clone defaults to
+`engines/index-tts/index-tts` (`VF_INDEXTTS_SRC` overrides). Device: bf16
+on CUDA; CPU fallback is allowed and reported in `/health` (slow,
+`low_vram: false`). `doctor` reports the engine `available` when the host
+script is present — weights alone never fake it.
+Smoke evidence: `tests/e2e/index-tts-smoke/`.
 
 ## Rejected alternatives
 

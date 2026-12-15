@@ -12,8 +12,8 @@ Two rules are enforced by the code, not by convention: **one instance only**
 (every model call goes through a FIFO; extra requests wait in order).
 
 The code is **Apache-2.0** and the default runtime models are **MIT**. One documented
-exception: IndexTTS-2.5 (bilibili licence) is adopted for narration pending its HTTP
-host — see [Which model does it use?](#which-model-does-it-use) and
+exception: IndexTTS-2.5 (bilibili licence) is adopted for narration, HTTP host
+wired — see [Which model does it use?](#which-model-does-it-use) and
 [`docs/models-tested.md`](docs/models-tested.md) for the full record.
 
 ## Why this exists
@@ -193,14 +193,20 @@ curl -L -o models/Chatterbox-GGUF/chatterbox-q8_0.gguf \
 ```
 
 `VOICEFORGE_SPEECH_ENGINE` is `auto` (Chatterbox when that file exists, Ming otherwise),
-`chatterbox` or `ming`. Chatterbox has one expressive control, so the eight emotion axes
+`chatterbox`, `ming` or `indextts` (the IndexTTS-2.5 HTTP host; `index-tts` alias).
+`VOICEFORGE_ADAPTER=indextts` selects the same host. IndexTTS output is 22,050 Hz,
+clones the catalog reference and takes the numeric emotion dial (`emo_vector`/
+`emo_alpha`, `speed` -> `duration_factor`); it is speech only — voice design stays
+Ming, and the host answers 405 to `/design`. It needs the local
+`engines/index-tts/venv` + upstream clone and `models/IndexTTS-2.5/` weights
+(`VOICEFORGE_INDEXTTS_PYTHON`/`_SCRIPT`/`_MODEL` override). Chatterbox has one expressive control, so the eight emotion axes
 are folded into its `exaggeration`; a free-text hint and `speed` are ignored. It misreads
 digits: hand it numbers as words. A longer, clean reference clones better (a 118 s one gave
 a pitch spread of 1.8 semitones between lines, a 3 s derived one 7.2).
 
 **Which engines could speak here?** `uv run voice-forge doctor` prints, read-only, per
-engine in [`engines.yaml`](engines.yaml): whether it is available/wired/planned (IndexTTS
-is reported planned until its host exists, however many weights are on disk), why, the
+engine in [`engines.yaml`](engines.yaml): whether it is available/wired/planned (an HTTP
+host row turns on its host script, never on weights alone), why, the
 install hint, the host VRAM against each engine's advisory floor, and who would narrate
 under the current settings. It starts no host and loads no model.
 
@@ -211,7 +217,8 @@ falls below `--min`, default 0.85, or loses the end, `--min-tail`). It needs
 `VOICEFORGE_WHISPER_BIN` and `VOICEFORGE_WHISPER_MODEL`.
 
 Override any of it with `VOICEFORGE_MODEL`, `VOICEFORGE_CHATTERBOX_MODEL`,
-`VOICEFORGE_TIMBRE_MODEL`, `VOICEFORGE_RUNTIME_BIN` and `VOICEFORGE_SERVER_BIN`.
+`VOICEFORGE_TIMBRE_MODEL`, `VOICEFORGE_RUNTIME_BIN`, `VOICEFORGE_SERVER_BIN` and
+`VOICEFORGE_INDEXTTS_MODEL`/`VOICEFORGE_INDEXTTS_PYTHON`/`VOICEFORGE_INDEXTTS_SCRIPT`.
 
 Every `voice.json` records the model, the task and the recipe (seed, instruct)
 that produced the reference clip, so a voice's provenance never depends on
@@ -221,12 +228,14 @@ memory.
 voices, **IndexTTS-2.5 narrates** — supersedes the earlier Apache/MIT-only admission
 rule for that one model: its bilibili licence is free below 100M MAU / RMB 1B revenue
 (thresholds inapplicable at operator scale, LICENSE retained with the weights in
-`models/IndexTTS-2.5/`). Its HTTP host is still spec-only
-([`docs/index-tts-host.md`](docs/index-tts-host.md); the tested client mapping exists,
-`voice-forge doctor` reports the engine `planned`), so until it is wired Chatterbox
-remains the narrator above. `seed_vc` (GPL-3.0) and `vevo2` (CC-BY-NC-ND) remain
+`models/IndexTTS-2.5/`). Its HTTP host is wired
+([`docs/index-tts-host.md`](docs/index-tts-host.md); adapter
+`index_tts_http.py`, smoke in `tests/e2e/index-tts-smoke/`), selected with
+`VOICEFORGE_ADAPTER=indextts` or `VOICEFORGE_SPEECH_ENGINE=indextts`;
+`voice-forge doctor` reports it `available`. Chatterbox remains the `auto`
+default narrator until selection flips. `seed_vc` (GPL-3.0) and `vevo2` (CC-BY-NC-ND) remain
 excluded. The optional `qwen` adapter speaks to Qwen3-TTS through a Python host — the
-precedent the IndexTTS host spec follows — but it needs torch and is not the default.
+precedent the IndexTTS host follows — but it needs torch and is not the default.
 The honest per-model record (including Ming narration rejected by ear, CosyVoice3 and
 the deleted Zonos3/F5) is [`docs/models-tested.md`](docs/models-tested.md).
 
@@ -243,6 +252,9 @@ the deleted Zonos3/F5) is [`docs/models-tested.md`](docs/models-tested.md).
 - Only for the alternative `qwen` adapter (`VOICEFORGE_ADAPTER=qwen`): the
   `qwen-tts` virtualenv with torch and `qwen_tts`. Point elsewhere with
   `VOICEFORGE_ENGINE_PYTHON`.
+- Only for `indextts`: `engines/index-tts/venv` (torch 2.8.0+cu128) plus the upstream
+  clone in `engines/index-tts/index-tts/` and weights in `models/IndexTTS-2.5/`
+  (all gitignored, provisioned locally; see `docs/index-tts-host.md`).
 
 The core environment has **no torch**. That is deliberate: a 200 MB install
 must not become a 9 GB one.
@@ -259,6 +271,7 @@ src/voiceforge/
 ├── config.py        settings from environment
 └── container.py     wiring
 engines/qwen_host.py model host (optional qwen adapter)
+engines/index_tts_host.py model host (indextts adapter, speech only)
 ```
 
 Docs: [`docs/context.md`](docs/context.md) ·
@@ -269,7 +282,7 @@ Docs: [`docs/context.md`](docs/context.md) ·
 
 The code is **Apache-2.0** (see [`LICENSE`](LICENSE)). The models keep their own
 licenses — Ming-3.0 and tone-color-vc are MIT; IndexTTS-2.5 (adopted for narration,
-host pending) is under the bilibili Model Use License, whose text is retained at
+host wired) is under the bilibili Model Use License, whose text is retained at
 `models/IndexTTS-2.5/LICENSE` with the weights (see
 [`docs/models-tested.md`](docs/models-tested.md)) — and the catalog records which
 model produced each voice, so provenance is never lost. Your voices are yours:
